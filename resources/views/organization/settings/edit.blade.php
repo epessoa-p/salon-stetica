@@ -128,6 +128,30 @@
                                     <label class="form-check-label small" for="require_cash_session">Exigir caja abierta para vender</label>
                                 </div>
                             </div>
+                            @php
+                                $denoms = collect($setting->denominations());
+                                $fmtD = fn ($n) => rtrim(rtrim(number_format((float) $n, 2, '.', ''), '0'), '.');
+                            @endphp
+                            <div class="col-12"><hr class="my-1"><div class="fw-semibold small">Cierre de caja</div></div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Al cerrar caja se cuenta</label>
+                                <select name="cash_close_mode" class="form-select">
+                                    @foreach(\App\Models\CompanySetting::CLOSE_MODES as $key => $label)
+                                        <option value="{{ $key }}" @selected(old('cash_close_mode', $setting->cash_close_mode ?? 'monto') === $key)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Solo se cuenta el efectivo: las demás formas de pago se muestran aparte.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Billetes</label>
+                                <input type="text" name="bills" class="form-control no-uppercase" value="{{ old('bills', $denoms->where('kind', 'billete')->pluck('value')->map($fmtD)->implode(', ')) }}">
+                                <div class="form-text">Separados por coma. Ej.: 200, 100, 50</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Monedas</label>
+                                <input type="text" name="coins" class="form-control no-uppercase" value="{{ old('coins', $denoms->where('kind', 'moneda')->pluck('value')->map($fmtD)->implode(', ')) }}">
+                                <div class="form-text">Decimales con punto. Ej.: 5, 2, 1, 0.50</div>
+                            </div>
                         </div>
                     </div>
                 </div>

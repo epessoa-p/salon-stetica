@@ -130,6 +130,8 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::put('schedules/{personal}', [SettingsController::class, 'updateSchedule'])->name('schedules.update');
             Route::get('payment-methods', [SettingsController::class, 'paymentMethods'])->name('payment-methods');
             Route::post('payment-methods', [SettingsController::class, 'storePaymentMethod'])->name('payment-methods.store');
+            Route::get('cash-close-settings', [SettingsController::class, 'cashCloseSettings'])->name('cash-close-settings');
+            Route::put('cash-close-settings', [SettingsController::class, 'updateCashCloseSettings'])->name('cash-close-settings.update');
             Route::put('payment-methods/{paymentMethod}', [SettingsController::class, 'updatePaymentMethod'])->name('payment-methods.update');
         });
     });

@@ -142,29 +142,19 @@ class CashController extends ApiController
             return $r;
         }
 
+        // Por billetes y monedas el total sale del conteo. Un solo monto se sigue
+        // aceptando, para que una versión anterior de la app pueda cerrar.
         $data = $request->validate([
-            'closing_amount' => ['required', 'numeric', 'min:0'],
+            'closing_amount' => ['required_without:closing_count', 'nullable', 'numeric', 'min:0'],
+            'closing_count'  => ['nullable', 'array'],
             'notes'          => ['nullable', 'string', 'max:1000'],
-        ], ['closing_amount.required' => 'Indica cuánto dinero contaste.']);
+        ], ['closing_amount.required_without' => 'Indica cuánto efectivo contaste.']);
 
-        $closed = DB::transaction(function () use ($session, $data) {
-            $session = CashSession::whereKey($session->id)->lockForUpdate()->first();
-            if (!$session->isOpen()) {
-                return null;
-            }
-            $expected = $session->expectedBalance();
-            $session->update([
-                'closing_amount'  => $data['closing_amount'],
-                'expected_amount' => $expected,
-                'difference'      => (float) $data['closing_amount'] - $expected,
-                'status'          => 'closed',
-                'closed_at'       => now(),
-                'closed_by'       => auth()->id(),
-                'notes'           => $data['notes'] ?? $session->notes,
-            ]);
+        [$counted, $count] = isset($data['closing_count'])
+            ? CompanySetting::current($this->company()->id)->countTotal($data['closing_count'])
+            : [(float) $data['closing_amount'], null];
 
-            return $session;
-        });
+        $closed = CashSession::closeWithCount($session->id, $counted, $data['notes'] ?? null, $count);
 
         if (!$closed) {
             return $this->fail(409, 'cash_closed', 'La caja ya está cerrada.');
@@ -209,29 +199,32 @@ class CashController extends ApiController
     {
         $s->load(['register', 'movements' => fn ($q) => $q->latest('id')]);
         $companyId = $this->company()->id;
-        $in = $s->movements->where('type', 'ingreso');
-        $out = $s->movements->where('type', 'egreso');
+        $setting = CompanySetting::current($companyId);
+        $names = PaymentMethod::allNames($companyId);
+        $label = fn (?string $code) => $code ? ($names[$code] ?? PaymentMethod::label($code, $companyId)) : '-';
 
         return $this->summary($s) + [
             'register'   => $s->register?->name,
             'closed_at'  => $s->closed_at?->toIso8601String(),
             'counted'    => $s->closing_amount !== null ? (float) $s->closing_amount : null,
             'difference' => $s->difference !== null ? (float) $s->difference : null,
-            'income'     => round((float) $in->sum('amount'), 2),
-            'expense'    => round((float) $out->sum('amount'), 2),
+            // Solo efectivo: es lo que se cuenta en el cajón.
+            'income'     => $s->isLegacyClose() ? round((float) $s->movements->where('type', 'ingreso')->sum('amount'), 2) : $s->cashIncome(),
+            'expense'    => $s->isLegacyClose() ? round((float) $s->movements->where('type', 'egreso')->sum('amount'), 2) : $s->cashExpense(),
+            'legacy'     => $s->isLegacyClose(),
             'sales_count' => $s->sales()->where('status', '!=', 'anulada')->count(),
-            // Por forma de pago: ayuda a contar el efectivo aparte del QR o tarjeta.
-            'by_method'  => $s->movements->groupBy('payment_method')
-                ->map(fn ($g, $code) => [
-                    'method' => PaymentMethod::label($code, $companyId),
-                    'net'    => round((float) $g->where('type', 'ingreso')->sum('amount') - (float) $g->where('type', 'egreso')->sum('amount'), 2),
-                ])->values(),
+            // Las demás formas: se muestran con su monto, pero no entran al conteo.
+            'other_methods' => array_map(fn ($r) => ['method' => $r['method'], 'in' => $r['in'], 'out' => $r['out'], 'net' => $r['net']], $s->otherMethods()),
+            'by_method'  => array_map(fn ($r) => ['method' => $r['method'], 'net' => $r['net'], 'cash' => $r['cash']], $s->totalsByMethod()),
+            'close_mode'    => $setting->cash_close_mode,
+            'denominations' => $setting->denominations(),
+            'closing_count' => $s->closing_count,
             'movements'  => $s->movements->take(50)->map(fn ($m) => [
                 'id'      => $m->id,
                 'type'    => $m->type,
                 'amount'  => (float) $m->amount,
                 'concept' => $m->concept,
-                'method'  => PaymentMethod::label($m->payment_method, $companyId),
+                'method'  => $label($m->payment_method),
                 'at'      => $m->created_at?->toIso8601String(),
             ])->values(),
         ];

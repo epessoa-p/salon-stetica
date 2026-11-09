@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use DomainException;
 use Illuminate\Support\Str;
 
 class PaymentMethod extends Model
@@ -32,10 +33,97 @@ class PaymentMethod extends Model
      */
     public const FALLBACK = [
         'efectivo'      => ['Efectivo', 'bi-cash-coin', true],
+        'qr'            => ['QR', 'bi-qr-code', false],
         'tarjeta'       => ['Tarjeta', 'bi-credit-card', false],
         'transferencia' => ['Transferencia', 'bi-bank', false],
-        'qr'            => ['QR', 'bi-qr-code', false],
+        'billetera'     => ['Billetera móvil', 'bi-phone', false],
     ];
+
+    /** El efectivo: siempre habilitado y siempre cuenta en el cierre de caja. */
+    public const CASH_CODE = 'efectivo';
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $method) {
+            // El código identifica las ventas y movimientos ya registrados: no cambia.
+            if ($method->exists && $method->isDirty('code')) {
+                $method->code = $method->getOriginal('code');
+            }
+            if ($method->isSystem()) {
+                $method->active = true;
+                $method->affects_cash = true;
+            }
+        });
+
+        static::deleting(function (self $method) {
+            if ($method->isSystem()) {
+                throw new DomainException('El efectivo no se puede eliminar: está siempre habilitado.');
+            }
+        });
+    }
+
+    public function isSystem(): bool
+    {
+        return $this->code === self::CASH_CODE;
+    }
+
+    /**
+     * Qué formas cuentan como efectivo en la empresa: [code => bool]. Incluye
+     * las inactivas y eliminadas, porque sus movimientos siguen en los turnos.
+     */
+    public static function cashFlags(int $companyId): array
+    {
+        return static::withoutGlobalScopes()->withTrashed()->where('company_id', $companyId)
+            ->orderByRaw('deleted_at IS NULL')
+            ->pluck('affects_cash', 'code')->map(fn ($v) => (bool) $v)->all();
+    }
+
+    /** Un pago sin forma es efectivo; uno de forma desconocida, no. */
+    public static function countsAsCash(?string $code, array $flags): bool
+    {
+        $code = $code ?: self::CASH_CODE;
+        if ($code === self::CASH_CODE) {
+            return true;
+        }
+
+        return $flags[$code] ?? (bool) (self::FALLBACK[$code][2] ?? false);
+    }
+
+    /** Nombres de todas las formas, también inactivas o eliminadas: [code => name]. */
+    public static function allNames(int $companyId): array
+    {
+        return static::withoutGlobalScopes()->withTrashed()->where('company_id', $companyId)
+            ->orderByRaw('deleted_at IS NULL')
+            ->pluck('name', 'code')->all();
+    }
+
+    /** Crea la forma, o la recupera si se había eliminado con ese mismo código. */
+    public static function createOrRestore(array $attributes): self
+    {
+        $trashed = static::withoutGlobalScopes()->onlyTrashed()
+            ->where('company_id', $attributes['company_id'])->where('code', $attributes['code'])->first();
+
+        if (!$trashed) {
+            return static::create($attributes);
+        }
+
+        $trashed->restore();
+        $trashed->fill($attributes)->save();
+
+        return $trashed;
+    }
+
+    /** Siempre hay una predeterminada activa: si no, pasa a ser el efectivo. */
+    public static function ensureDefault(int $companyId): void
+    {
+        $query = fn () => static::withoutGlobalScopes()->where('company_id', $companyId);
+        if ($query()->where('is_default', true)->where('active', true)->exists()) {
+            return;
+        }
+
+        $query()->where('is_default', true)->update(['is_default' => false]);
+        $query()->where('code', self::CASH_CODE)->update(['is_default' => true]);
+    }
 
     public function company(): BelongsTo
     {
@@ -112,7 +200,9 @@ class PaymentMethod extends Model
             return '-';
         }
 
-        return self::optionsFor($companyId)[$code]
+        $companyId = $companyId ?? app(Tenancy::class)->id();
+
+        return ($companyId ? self::allNames($companyId)[$code] ?? null : null)
             ?? self::fallbackOptions()[$code]
             ?? Str::title(str_replace(['_', '-'], ' ', $code));
     }

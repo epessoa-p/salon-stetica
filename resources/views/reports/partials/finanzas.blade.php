@@ -86,7 +86,7 @@
         $summary = $finance['summary'];
         $days = collect($finance['items'])->groupBy('date');
         $hints = [
-            'caja' => 'Solo movimientos de caja: es lo que cuadra con los cierres.',
+            'caja' => 'Movimientos de caja de todas las formas de pago. El cierre cuenta solo el efectivo.',
             'tesoreria' => 'Solo movimientos de las cuentas, también las transferencias.',
             'todo' => 'Caja y cuentas juntas, sin las transferencias entre ellas.',
         ];
@@ -173,11 +173,11 @@
                     <div class="d-flex justify-content-between"><span>Apertura</span><span>{{ $money($s['opening']) }}</span></div>
                     <div class="d-flex justify-content-between"><span>Ingresos efectivo</span><span class="text-success">{{ $money($s['cash_in']) }}</span></div>
                     <div class="d-flex justify-content-between"><span>Egresos efectivo</span><span class="text-danger">{{ $money($s['cash_out']) }}</span></div>
-                    @if(abs($s['others_net']) >= 0.005)
+                    @if($s['legacy'] && abs($s['others_net']) >= 0.005)
                         <div class="d-flex justify-content-between"><span>Otros medios</span><span>{{ $money($s['others_net']) }}</span></div>
                     @endif
                     <hr class="my-2">
-                    <div class="d-flex justify-content-between fw-bold"><span>Esperado en caja</span><span>{{ $money($s['expected']) }}</span></div>
+                    <div class="d-flex justify-content-between fw-bold"><span>{{ $s['legacy'] ? 'Esperado en caja' : 'Esperado en efectivo' }}</span><span>{{ $money($s['expected']) }}</span></div>
                     @if($s['counted'] !== null)
                         <div class="d-flex justify-content-between"><span>Contado</span><span>{{ $money($s['counted']) }}</span></div>
                         <div class="d-flex justify-content-between"><span>Diferencia</span>
@@ -187,7 +187,10 @@
                         </div>
                     @endif
                     @if(!empty($s['others']))
-                        <div class="small text-muted mt-2">Otros medios: {{ collect($s['others'])->map(fn ($o) => $o['method'] . ' ' . $money($o['amount']))->implode(' · ') }}</div>
+                        @if(!empty($s['count']))
+                            <div class="small text-muted mt-2">Conteo: {{ collect($s['count'])->map(fn ($c) => $c['qty'] . ' × ' . rtrim(rtrim(number_format((float) $c['value'], 2), '0'), '.'))->implode(' · ') }}</div>
+                        @endif
+                        <div class="small text-muted mt-2">Otros medios{{ $s['legacy'] ? '' : ' (no se cuentan)' }}: {{ collect($s['others'])->map(fn ($o) => $o['method'] . ' ' . $money($o['amount']))->implode(' · ') }}</div>
                     @endif
                 </div></div>
             </div>

@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Nuevo método de pago')
+@section('title', 'Nueva forma de pago')
 
 @section('page')
 <div class="container-fluid" style="max-width: 820px;">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <div>
-            <h1 class="mb-1"><i class="bi bi-credit-card-2-front"></i> Nuevo método de pago</h1>
+            <h1 class="mb-1"><i class="bi bi-credit-card-2-front"></i> Nueva forma de pago</h1>
             <p class="text-muted mb-0">Define cómo se cobra en el punto de venta y en la caja.</p>
         </div>
         <a href="{{ route('payment-methods.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i> Volver</a>

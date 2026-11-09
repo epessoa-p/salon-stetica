@@ -5,8 +5,14 @@
 @section('page')
 @php
     $expected = $session->expectedBalance();
-    $ingresos = (float) $session->movements->where('type', 'ingreso')->sum('amount');
-    $egresos = (float) $session->movements->where('type', 'egreso')->sum('amount');
+    $legacy = $session->isLegacyClose();
+    // Un cierre anterior sumaba todas las formas de pago; los nuevos, solo el efectivo.
+    $ingresos = $legacy ? (float) $session->movements->where('type', 'ingreso')->sum('amount') : $session->cashIncome();
+    $egresos = $legacy ? (float) $session->movements->where('type', 'egreso')->sum('amount') : $session->cashExpense();
+    $others = $legacy ? [] : $session->otherMethods();
+    $setting = \App\Models\CompanySetting::current($session->register?->company_id);
+    $byCount = $setting->countsByDenomination();
+    $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
 @endphp
 <div class="container-fluid" style="max-width: 1000px;">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
@@ -31,15 +37,33 @@
             <div class="text-muted small">Apertura</div><div class="fw-bold fs-5">{{ number_format($session->opening_amount, 2) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">Ingresos</div><div class="fw-bold fs-5 text-success">+{{ number_format($ingresos, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Ingresos' : 'Ingresos en efectivo' }}</div><div class="fw-bold fs-5 text-success">+{{ number_format($ingresos, 2) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">Egresos</div><div class="fw-bold fs-5 text-danger">-{{ number_format($egresos, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Egresos' : 'Egresos en efectivo' }}</div><div class="fw-bold fs-5 text-danger">-{{ number_format($egresos, 2) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">Saldo esperado</div><div class="fw-bold fs-5">{{ number_format($expected, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Saldo esperado' : 'Efectivo esperado' }}</div><div class="fw-bold fs-5">{{ number_format($expected, 2) }}</div>
         </div></div></div>
     </div>
+
+    @if(!empty($others))
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h6 class="fw-bold mb-1"><i class="bi bi-credit-card"></i> Otras formas de pago</h6>
+                <p class="small text-muted mb-2">No entran en el conteo de efectivo.</p>
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Forma</th><th class="text-end">Ingresos</th><th class="text-end">Egresos</th><th class="text-end">Neto</th></tr></thead>
+                    <tbody>
+                        @foreach($others as $o)
+                            <tr><td>{{ $o['method'] }}</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}</td></tr>
+                        @endforeach
+                    </tbody>
+                    <tfoot><tr><th>Total</th><th></th><th></th><th class="text-end">{{ number_format(array_sum(array_column($others, 'net')), 2) }}</th></tr></tfoot>
+                </table>
+            </div>
+        </div>
+    @endif
 
     @if($session->status === 'closed')
         <div class="alert {{ abs($session->difference) < 0.01 ? 'alert-success' : 'alert-warning' }}">
@@ -47,6 +71,10 @@
             Esperado {{ number_format($session->expected_amount, 2) }} ·
             Diferencia <strong>{{ number_format($session->difference, 2) }}</strong>
             {{ abs($session->difference) < 0.01 ? '(cuadra)' : ($session->difference < 0 ? '(faltante)' : '(sobrante)') }}
+            @if($legacy)<div class="small mt-1">Cerrada antes de contar solo el efectivo: el esperado incluye todas las formas de pago.</div>@endif
+            @if(!empty($session->closing_count))
+                <div class="small mt-1">Conteo: {{ collect($session->closing_count)->map(fn ($c) => $c['qty'] . ' × ' . $fmt($c['value']))->implode(' · ') }}</div>
+            @endif
         </div>
     @endif
 
@@ -120,11 +148,44 @@
                         <form action="{{ route('cash-sessions.close', $session) }}" method="POST" onsubmit="return confirm('¿Cerrar la caja? Esta acción no se puede deshacer.')">
                             @csrf
                             <div class="mb-2">
-                                <label class="form-label small">Monto contado (efectivo real)</label>
-                                <input type="number" step="0.01" min="0" name="closing_amount" class="form-control no-uppercase" value="{{ number_format($expected, 2, '.', '') }}" required>
-                                <small class="text-muted">Esperado: {{ number_format($expected, 2) }}</small>
+                                <div class="small text-muted mb-1">Efectivo esperado: <strong>{{ number_format($expected, 2) }}</strong></div>
+                                @if($byCount)
+                                    <label class="form-label small">Cuenta los billetes y monedas</label>
+                                    <table class="table table-sm align-middle mb-1" id="cash-count">
+                                        @foreach($setting->denominations() as $d)
+                                            <tr>
+                                                <td class="small">{{ $d['kind'] === 'billete' ? 'Billete' : 'Moneda' }} de {{ $fmt($d['value']) }}</td>
+                                                <td style="width: 110px;"><input type="number" min="0" step="1" inputmode="numeric" class="form-control form-control-sm no-uppercase text-end js-qty" name="count[{{ $d['value'] }}]" data-value="{{ $d['value'] }}" placeholder="0"></td>
+                                            </tr>
+                                        @endforeach
+                                    </table>
+                                    <div class="d-flex justify-content-between small"><span>Total contado</span><strong id="count-total">0.00</strong></div>
+                                    <div class="d-flex justify-content-between small"><span>Diferencia</span><strong id="count-diff"></strong></div>
+                                    <script>
+                                        (function () {
+                                            var expected = Math.round({{ $expected }} * 100);
+                                            var inputs = document.querySelectorAll('#cash-count .js-qty');
+                                            function money(c) { return (c / 100).toFixed(2); }
+                                            function update() {
+                                                var cents = 0;
+                                                inputs.forEach(function (i) { cents += Math.round(parseFloat(i.dataset.value) * 100) * (parseInt(i.value, 10) || 0); });
+                                                var diff = cents - expected;
+                                                document.getElementById('count-total').textContent = money(cents);
+                                                var el = document.getElementById('count-diff');
+                                                el.textContent = diff === 0 ? 'Exacto' : (diff > 0 ? 'Sobrante ' : 'Faltante ') + money(Math.abs(diff));
+                                                el.className = diff === 0 ? 'text-success' : 'text-danger';
+                                            }
+                                            inputs.forEach(function (i) { i.addEventListener('input', update); });
+                                            update();
+                                        })();
+                                    </script>
+                                @else
+                                    <label class="form-label small">Efectivo contado</label>
+                                    <input type="number" step="0.01" min="0" name="closing_amount" class="form-control no-uppercase" value="{{ number_format($expected, 2, '.', '') }}" required>
+                                    <small class="text-muted">Solo el efectivo: las demás formas de pago no se cuentan.</small>
+                                @endif
                             </div>
-                            <div class="mb-3">
+<div class="mb-3">
                                 <label class="form-label small">Notas de cierre</label>
                                 <textarea name="notes" rows="2" class="form-control"></textarea>
                             </div>

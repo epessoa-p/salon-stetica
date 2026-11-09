@@ -102,7 +102,7 @@
                 </optgroup>
             @endforeach
         </select>
-        <input type="number" class="form-control form-control-sm no-uppercase" data-name="quantity" min="0.01" max="999" step="1" value="1" style="width: 90px;" title="Cantidad">
+        <input type="number" class="form-control form-control-sm no-uppercase" data-name="quantity" min="0.01" max="999" step="any" value="1" style="width: 90px;" title="Cantidad">
         <button type="button" class="btn btn-sm btn-outline-danger" data-remove title="Quitar"><i class="bi bi-x"></i></button>
     </div>
 </template>

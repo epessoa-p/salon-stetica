@@ -7,7 +7,8 @@ use App\Http\Controllers\Sales\SaleReturnController;
 use Illuminate\Support\Facades\Route;
 
 // Módulo Ventas (POS)
-Route::prefix('admin/sales')->name('sales.')->middleware('check-permission:sales.view')->group(function () {
+// Quien solo puede vender entra al punto de venta y ve únicamente sus ventas.
+Route::prefix('admin/sales')->name('sales.')->middleware('check-permission:sales.view,sales.create')->group(function () {
     Route::get('/', [SaleController::class, 'index'])->name('index');
 
     // Punto de venta y sus consultas en vivo

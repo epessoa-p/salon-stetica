@@ -6,9 +6,15 @@ use App\Models\Branch;
 use App\Models\Caja;
 use App\Models\Cargo;
 use App\Models\Company;
+use App\Models\ExpenseCategory;
+use App\Models\FinancialAccount;
+use App\Models\MessageTemplate;
 use App\Models\PaymentMethod;
+use App\Models\Permission;
+use App\Models\ProductCategory;
 use App\Models\Personal;
 use App\Models\Role;
+use App\Models\ServiceCategory;
 use App\Models\StaffSchedule;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -18,11 +24,48 @@ use Illuminate\Support\Str;
 /**
  * Deja una empresa nueva lista para usarse: sucursal principal con su
  * almacén, cargo de administrador, el usuario y la ficha de personal del
- * administrador (en esa sucursal), una caja y los métodos de pago base.
+ * administrador (en esa sucursal), una caja, los métodos de pago base y los
+ * datos habituales de un salón: categorías, cargos, cuentas y plantillas.
  * Corre dentro de la transacción de quien llama.
  */
 class CompanyProvisioner
 {
+    public const SERVICE_CATEGORIES = ['CABELLO', 'COLOR', 'UÑAS', 'FACIAL', 'DEPILACIÓN', 'MAQUILLAJE'];
+
+    public const PRODUCT_CATEGORIES = ['CUIDADO DEL CABELLO', 'COLORACIÓN', 'UÑAS', 'PIEL', 'INSUMOS'];
+
+    /**
+     * Quien atiende: su agenda, asistencia y comisiones ya le corresponden por tener
+     * ficha de personal, sin permisos. Esto agrega lo que necesita para atender.
+     */
+    private const ATTENDS_CLIENTS = ['clients.view', 'photos.view', 'photos.create', 'services.view'];
+
+    /** Recepción: citas, clientes, ventas y caja. Sin anular, eliminar, reportes ni finanzas. */
+    private const FRONT_DESK = [
+        'appointments.view', 'appointments.create', 'appointments.edit', 'reminders.view',
+        'clients.view', 'clients.create', 'clients.edit', 'photos.view',
+        'services.view', 'products.view', 'stock.view',
+        'sales.create', 'quotes.view', 'quotes.create',
+        'cash.view', 'cash.open', 'cash.move', 'cash.close',
+        'receivables.view', 'receivables.collect',
+        'schedules.view', 'attendance.view', 'attendance.mark',
+    ];
+
+    /** Cargo => permisos. Cada uno recibe un rol propio de la empresa, que ella puede ajustar. */
+    public const CARGOS = [
+        'ESTILISTA'   => self::ATTENDS_CLIENTS,
+        'MANICURISTA' => self::ATTENDS_CLIENTS,
+        'RECEPCIÓN'   => self::FRONT_DESK,
+    ];
+
+    /** Nombre => tipo. El saldo empieza en 0: lo da el primer movimiento. */
+    public const ACCOUNTS = [
+        'CAJA CHICA' => 'caja_chica',
+        'BANCO'      => 'banco',
+    ];
+
+    public const THANKS_TEMPLATE = ['Gracias por tu visita', 'Hola {nombre}, gracias por visitarnos en {salon}. ¡Esperamos verte pronto!'];
+
     /**
      * @param  array{branch_name?: ?string, branch_address?: ?string, admin_name: string, admin_email: string, admin_password?: ?string}  $data
      * @return array{company: string, branch: string, caja: string, name: string, username: string, email: string, password: string, generated: bool}
@@ -97,6 +140,8 @@ class CompanyProvisioner
         ]);
 
         PaymentMethod::seedDefaultsFor($company->id);
+        ExpenseCategory::ensureDefaults($company->id);
+        $this->seedSalonDefaults($company->id, $user->id);
 
         return [
             'company'   => $company->name,
@@ -108,6 +153,38 @@ class CompanyProvisioner
             'password'  => $password,
             'generated' => $generated,
         ];
+    }
+
+    /** Solo al crear la empresa: a las que ya existen no se les agrega nada. */
+    protected function seedSalonDefaults(int $companyId, int $userId): void
+    {
+        foreach (self::SERVICE_CATEGORIES as $name) {
+            ServiceCategory::withoutGlobalScopes()->create(['company_id' => $companyId, 'name' => $name, 'active' => true, 'created_by' => $userId]);
+        }
+
+        foreach (self::PRODUCT_CATEGORIES as $name) {
+            ProductCategory::withoutGlobalScopes()->create(['company_id' => $companyId, 'name' => $name, 'active' => true, 'created_by' => $userId]);
+        }
+
+        foreach (self::CARGOS as $name => $permissions) {
+            $role = Role::create(['company_id' => $companyId, 'name' => $name, 'slug' => Role::uniqueSlug($name)]);
+            $role->permissions()->sync(Permission::whereIn('slug', $permissions)->pluck('id'));
+            Cargo::withoutGlobalScopes()->create(['company_id' => $companyId, 'role_id' => $role->id, 'name' => $name, 'active' => true]);
+        }
+
+        foreach (self::ACCOUNTS as $name => $type) {
+            FinancialAccount::withoutGlobalScopes()->create(['company_id' => $companyId, 'name' => $name, 'type' => $type, 'active' => true, 'created_by' => $userId]);
+        }
+
+        // Las cuatro base las crea el servicio; «gracias» se agrega como una más de las generales.
+        $messages = app(MessageService::class);
+        foreach (array_keys(MessageTemplate::TYPES) as $type) {
+            $messages->templatesFor($companyId, $type);
+        }
+        MessageTemplate::withoutGlobalScopes()->create([
+            'company_id' => $companyId, 'type' => 'general', 'name' => self::THANKS_TEMPLATE[0], 'body' => self::THANKS_TEMPLATE[1],
+            'is_default' => false, 'active' => true, 'created_by' => $userId,
+        ]);
     }
 
     /** Contraseña legible de 10 caracteres (sin 0/O ni 1/l para dictarla sin errores). */

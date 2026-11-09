@@ -52,6 +52,13 @@ class SettingController extends Controller
 
         $validated['tax_included'] = $request->boolean('tax_included');
         $validated['require_cash_session'] = $request->boolean('require_cash_session');
+        $validated += $request->validate([
+            'cash_close_mode' => ['required', 'in:' . implode(',', array_keys(CompanySetting::CLOSE_MODES))],
+            'bills'           => ['nullable', 'string', 'max:300'],
+            'coins'           => ['nullable', 'string', 'max:300'],
+        ]);
+        $validated['cash_denominations'] = CompanySetting::parseDenominations($validated['bills'] ?? '', $validated['coins'] ?? '');
+        unset($validated['bills'], $validated['coins']);
 
         try {
             CompanySetting::updateOrCreate(['company_id' => $company->id], $validated);

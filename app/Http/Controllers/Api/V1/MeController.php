@@ -70,6 +70,7 @@ class MeController extends ApiController
                 'payment_methods_view'   => $this->can('payment-methods.view'),
                 'payment_methods_create' => $this->can('payment-methods.create'),
                 'payment_methods_edit'   => $this->can('payment-methods.edit'),
+                'settings_edit'          => $this->can('settings.edit'),
                 'reports'         => $this->can('reports.view') && (bool) app(\App\Http\Controllers\Reports\ReportController::class)->availableFor(auth()->user(), $company),
             ],
         ]);

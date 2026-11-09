@@ -132,7 +132,7 @@
         tr.className = 'item-row';
         tr.innerHTML =
             '<td>' + name + '<input type="hidden" name="items[' + i + '][product_id]" value="' + id + '"></td>' +
-            '<td><input type="number" min="0.01" step="1" class="form-control form-control-sm text-center no-uppercase i-qty" name="items[' + i + '][quantity]" value="1"></td>' +
+            '<td><input type="number" min="0.01" step="any" class="form-control form-control-sm text-center no-uppercase i-qty" name="items[' + i + '][quantity]" value="1"></td>' +
             '<td><input type="number" min="0" step="0.01" class="form-control form-control-sm text-end no-uppercase i-cost" name="items[' + i + '][unit_cost]" value="' + money(cost) + '"></td>' +
             '<td class="text-end i-total">' + money(cost) + '</td>' +
             '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger i-remove"><i class="bi bi-x"></i></button></td>';

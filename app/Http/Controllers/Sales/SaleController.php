@@ -49,6 +49,7 @@ class SaleController extends Controller
 
         $sales = Sale::with(['client'])
             ->where('company_id', $companyId)
+            ->when(!$this->canViewAllSales(), fn ($q) => $q->where('created_by', auth()->id()))
             ->latest('sale_date')
             ->paginate(15);
 
@@ -58,6 +59,9 @@ class SaleController extends Controller
     public function show(Sale $sale)
     {
         $this->authorizeSale($sale);
+        if (!$this->canViewAllSales() && $sale->created_by !== auth()->id()) {
+            abort(403);
+        }
         $sale->load([
             'items.service', 'items.product', 'items.specialist', 'items.membershipPlan', 'items.clientMembership',
             'items.combo', 'items.servicePackage', 'items.clientPackage', 'items.promotion', 'receivable.payments', 'coupon',
@@ -212,6 +216,15 @@ class SaleController extends Controller
     protected function companyId(): ?int
     {
         return auth()->user()->getCurrentCompany()?->id;
+    }
+
+    /** Con sales.view se ven todas; quien solo puede vender, las suyas. */
+    protected function canViewAllSales(): bool
+    {
+        $user = auth()->user();
+        $company = $user->getCurrentCompany();
+
+        return $user->is_super_admin || ($company && $user->hasPermissionInCompany('sales.view', $company));
     }
 
     protected function authorizeSale(Sale $sale): void

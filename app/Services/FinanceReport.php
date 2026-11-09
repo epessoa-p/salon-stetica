@@ -315,27 +315,35 @@ class FinanceReport
 
         $users = DB::table('users')->whereIn('id', $sessions->pluck('opened_by')->merge($sessions->pluck('closed_by'))->filter()->unique())->pluck('name', 'id');
 
-        $inCash = $this->cashMethods();
-        $methodName = fn (string $code) => PaymentMethod::label($code, $this->companyId);
+        $flags = PaymentMethod::cashFlags($this->companyId);
+        $names = PaymentMethod::allNames($this->companyId);
+        $methodName = fn (string $code) => $names[$code] ?? PaymentMethod::label($code, $this->companyId);
 
         return [
             'count'    => $count,
             'limit'    => self::LIST_LIMIT,
-            'sessions' => $sessions->map(function (CashSession $s) use ($movements, $users, $inCash, $methodName) {
-                $cashIn = $cashOut = 0.0;
-                $others = [];
-                foreach ($movements->get($s->id, collect()) as $m) {
-                    $code = $m->payment_method ?: 'efectivo';
-                    $amount = (float) $m->total;
-                    if ($inCash($code)) {
-                        $m->type === 'ingreso' ? $cashIn += $amount : $cashOut += $amount;
-                    } else {
-                        $others[$code] = ($others[$code] ?? 0) + ($m->type === 'ingreso' ? $amount : -$amount);
+            'sessions' => $sessions->map(function (CashSession $s) use ($movements, $users, $flags, $methodName) {
+                // Un cierre nuevo trae su foto por forma de pago; el resto se calcula de los movimientos.
+                if (!$s->isOpen() && is_array($s->method_totals)) {
+                    $rows = $s->method_totals;
+                } else {
+                    $rows = [];
+                    foreach ($movements->get($s->id, collect()) as $m) {
+                        $code = $m->payment_method ?: PaymentMethod::CASH_CODE;
+                        $rows[$code] ??= ['method' => $methodName($code), 'cash' => PaymentMethod::countsAsCash($code, $flags), 'in' => 0.0, 'out' => 0.0];
+                        $rows[$code][$m->type === 'ingreso' ? 'in' : 'out'] += (float) $m->total;
                     }
+                    $rows = array_values(array_map(fn ($r) => $r + ['net' => $r['in'] - $r['out']], $rows));
                 }
-                $othersNet = array_sum($others);
+                $cash = array_filter($rows, fn ($r) => $r['cash']);
+                $other = array_filter($rows, fn ($r) => !$r['cash']);
+                $cashIn = array_sum(array_column($cash, 'in'));
+                $cashOut = array_sum(array_column($cash, 'out'));
+                $othersNet = array_sum(array_column($other, 'net'));
                 $opening = (float) $s->opening_amount;
                 $closed = !$s->isOpen();
+                // Cerrado antes de contar solo el efectivo: su esperado sumaba todas las formas.
+                $legacy = $s->isLegacyClose();
 
                 return [
                     'id'         => $s->id,
@@ -350,24 +358,16 @@ class FinanceReport
                     'cash_in'    => round($cashIn, 2),
                     'cash_out'   => round($cashOut, 2),
                     'others_net' => round($othersNet, 2),
-                    'others'     => collect($others)->filter(fn ($v) => abs($v) >= 0.005)
-                        ->map(fn ($v, $code) => ['method' => $methodName((string) $code), 'amount' => round($v, 2)])->values()->all(),
+                    'others'     => collect($other)->filter(fn ($r) => abs($r['net']) >= 0.005)
+                        ->map(fn ($r) => ['method' => $r['method'], 'amount' => round($r['net'], 2)])->values()->all(),
+                    'legacy'     => $legacy,
                     // El arqueo guardado manda: es lo que se vio y firmó al cerrar.
-                    'expected'   => round($closed && $s->expected_amount !== null ? (float) $s->expected_amount : $opening + $cashIn - $cashOut + $othersNet, 2),
+                    'expected'   => round($closed && $s->expected_amount !== null ? (float) $s->expected_amount : $opening + $cashIn - $cashOut, 2),
+                    'count'      => $s->closing_count,
                     'counted'    => $s->closing_amount !== null ? round((float) $s->closing_amount, 2) : null,
                     'difference' => $s->difference !== null ? round((float) $s->difference, 2) : null,
                 ];
             })->values()->all(),
         ];
-    }
-
-    /** ¿Ese medio de pago entra al cajón? Lo dice la empresa; si no lo configuró, el catálogo base. */
-    protected function cashMethods(): \Closure
-    {
-        $configured = PaymentMethod::withoutGlobalScopes()->where('company_id', $this->companyId)->pluck('affects_cash', 'code');
-
-        return fn (string $code) => $configured->has($code)
-            ? (bool) $configured[$code]
-            : (bool) (PaymentMethod::FALLBACK[$code][2] ?? false);
     }
 }

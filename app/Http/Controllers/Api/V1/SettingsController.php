@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Branch;
+use App\Models\CompanySetting;
 use App\Models\PaymentMethod;
 use App\Models\Personal;
 use App\Models\StaffSchedule;
@@ -18,7 +19,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Configuración desde la app: Mi empresa, Sucursales, Horarios del personal y
- * Métodos de pago. Mismos permisos (de base de datos) y reglas que la web.
+ * Formas de pago. Mismos permisos (de base de datos) y reglas que la web.
  */
 class SettingsController extends ApiController
 {
@@ -224,7 +225,8 @@ class SettingsController extends ApiController
 
         return response()->json([
             'methods' => $methods->map(fn ($m) => $this->methodRow($m))->values(),
-            'can'     => ['create' => $this->can('payment-methods.create'), 'edit' => $this->can('payment-methods.edit')],
+            'can'     => ['create' => $this->can('payment-methods.create'), 'edit' => $this->can('payment-methods.edit'), 'close_settings' => $this->can('settings.edit')],
+            'close'   => $this->closeSettingsRow(),
         ]);
     }
 
@@ -237,17 +239,18 @@ class SettingsController extends ApiController
         $companyId = $this->company()->id;
         $data = $this->methodData($request, $companyId);
         $method = DB::transaction(function () use ($data, $companyId, $request) {
-            $method = PaymentMethod::create($data + [
+            $method = PaymentMethod::createOrRestore($data + [
                 'company_id' => $companyId,
                 'active'     => $request->boolean('active', true),
                 'created_by' => auth()->id(),
             ]);
             $this->syncDefault($method);
+            PaymentMethod::ensureDefault($companyId);
 
             return $method;
         });
 
-        return response()->json(['message' => 'Método de pago creado.', 'method' => $this->methodRow($method)], 201);
+        return response()->json(['message' => 'Forma de pago creada.', 'method' => $this->methodRow($method)], 201);
     }
 
     public function updatePaymentMethod(Request $request, PaymentMethod $paymentMethod): JsonResponse
@@ -256,19 +259,68 @@ class SettingsController extends ApiController
             return $this->forbidden();
         }
         if ((int) $paymentMethod->company_id !== $this->company()->id) {
-            return $this->fail(404, 'not_found', 'Método de pago no encontrado.');
+            return $this->fail(404, 'not_found', 'Forma de pago no encontrada.');
         }
 
         $data = $this->methodData($request, $paymentMethod->company_id, $paymentMethod->id);
         DB::transaction(function () use ($data, $request, $paymentMethod) {
             $paymentMethod->update($data + ['active' => $request->boolean('active', true)]);
             $this->syncDefault($paymentMethod);
+            PaymentMethod::ensureDefault($paymentMethod->company_id);
         });
 
-        return response()->json(['message' => 'Método de pago actualizado.', 'method' => $this->methodRow($paymentMethod->fresh())]);
+        return response()->json(['message' => 'Forma de pago actualizada.', 'method' => $this->methodRow($paymentMethod->fresh())]);
+    }
+
+    // ---- Cierre de caja: un solo monto o billetes y monedas ----
+
+    public function cashCloseSettings(): JsonResponse
+    {
+        if (!$this->can('settings.view') && !$this->can('payment-methods.view')) {
+            return $this->forbidden();
+        }
+
+        return response()->json($this->closeSettingsRow() + ['can_edit' => $this->can('settings.edit')]);
+    }
+
+    public function updateCashCloseSettings(Request $request): JsonResponse
+    {
+        if (!$this->can('settings.edit')) {
+            return $this->forbidden('No tienes permiso para cambiar las preferencias.');
+        }
+
+        $data = $request->validate([
+            'mode'  => ['required', Rule::in(array_keys(CompanySetting::CLOSE_MODES))],
+            'bills' => ['nullable', 'array'],
+            'coins' => ['nullable', 'array'],
+        ], ['mode.in' => 'Elige un solo monto o billetes y monedas.']);
+
+        $companyId = $this->company()->id;
+        $setting = CompanySetting::firstOrNew(['company_id' => $companyId]);
+        $setting->cash_close_mode = $data['mode'];
+        if ($request->has('bills') || $request->has('coins')) {
+            $setting->cash_denominations = CompanySetting::parseDenominations($data['bills'] ?? [], $data['coins'] ?? []);
+        }
+        $setting->save();
+        CompanySetting::forget($companyId);
+
+        return response()->json(['message' => 'Cierre de caja guardado.'] + $this->closeSettingsRow() + ['can_edit' => true]);
     }
 
     // ---- Helpers ----
+
+    protected function closeSettingsRow(): array
+    {
+        $setting = CompanySetting::current($this->company()->id);
+        $list = collect($setting->denominations());
+
+        return [
+            'mode'  => $setting->cash_close_mode,
+            'modes' => collect(CompanySetting::CLOSE_MODES)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
+            'bills' => $list->where('kind', 'billete')->pluck('value')->values(),
+            'coins' => $list->where('kind', 'moneda')->pluck('value')->values(),
+        ];
+    }
 
     protected function companyRow(): array
     {
@@ -378,9 +430,9 @@ class SettingsController extends ApiController
             'affects_cash' => ['nullable', 'boolean'],
             'is_default'   => ['nullable', 'boolean'],
         ], [
-            'name.required' => 'Escribe el nombre del método.',
-            'code.required' => 'Escribe el nombre del método.',
-            'code.unique'   => 'Ya existe un método con ese nombre o código.',
+            'name.required' => 'Escribe el nombre de la forma de pago.',
+            'code.required' => 'Escribe el nombre de la forma de pago.',
+            'code.unique'   => 'Ya existe una forma de pago con ese nombre o código.',
         ]);
 
         return [
@@ -417,6 +469,8 @@ class SettingsController extends ApiController
             'is_default'   => (bool) $m->is_default,
             'active'       => (bool) $m->active,
             'sort_order'   => (int) $m->sort_order,
+            // Efectivo: siempre habilitado y siempre cuenta en el cierre.
+            'is_system'    => $m->isSystem(),
         ];
     }
 }

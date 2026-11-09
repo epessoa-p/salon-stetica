@@ -23,6 +23,7 @@ class CompanySetting extends Model
         'invoice_business_name', 'invoice_nit', 'invoice_address', 'invoice_phone', 'invoice_footer',
         'sale_prefix', 'sale_padding', 'quote_valid_days', 'receivable_default_days',
         'appointment_slot_minutes', 'attendance_tolerance_minutes', 'require_cash_session',
+        'cash_close_mode', 'cash_denominations',
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
     ];
 
@@ -30,6 +31,7 @@ class CompanySetting extends Model
         'tax_rate'                 => 'decimal:2',
         'tax_included'             => 'boolean',
         'require_cash_session'     => 'boolean',
+        'cash_denominations'       => 'array',
         'sale_padding'             => 'integer',
         'quote_valid_days'         => 'integer',
         'receivable_default_days'  => 'integer',
@@ -55,12 +57,117 @@ class CompanySetting extends Model
         'appointment_slot_minutes' => 30,
         'attendance_tolerance_minutes' => 10,
         'require_cash_session'     => false,
+        'cash_close_mode'          => 'monto',
         'loyalty_enabled'          => false,
         'loyalty_amount_per_point' => 10,
         'loyalty_point_value'      => 0.10,
         'loyalty_min_redeem'       => 100,
         'loyalty_expiry_months'    => 12,
     ];
+
+    /** Cómo se cuenta el efectivo al cerrar caja. */
+    public const CLOSE_MODES = [
+        'monto'          => 'Un solo monto',
+        'denominaciones' => 'Billetes y monedas',
+    ];
+
+    /** Bolivianos: billetes y monedas en circulación. */
+    public const DEFAULT_DENOMINATIONS = [
+        'billete' => [200, 100, 50, 20, 10],
+        'moneda'  => [5, 2, 1, 0.5, 0.2, 0.1],
+    ];
+
+    /** Lista de la empresa: [['value' => 200.0, 'kind' => 'billete'], ...], de mayor a menor. */
+    public function denominations(): array
+    {
+        $saved = $this->cash_denominations;
+        $groups = is_array($saved) && isset($saved['billete'], $saved['moneda']) ? $saved : self::DEFAULT_DENOMINATIONS;
+
+        $list = [];
+        foreach (['billete', 'moneda'] as $kind) {
+            foreach ($groups[$kind] as $value) {
+                $list[] = ['value' => round((float) $value, 2), 'kind' => $kind];
+            }
+        }
+        usort($list, fn ($a, $b) => $b['value'] <=> $a['value']);
+
+        return $list;
+    }
+
+    public function countsByDenomination(): bool
+    {
+        return $this->cash_close_mode === 'denominaciones';
+    }
+
+    /**
+     * Valida un conteo [['value' => 100, 'qty' => 3], ...] contra la lista y
+     * devuelve [total, filas guardables]. Calcula en centavos: 3 × 0.10 = 0.30 exacto.
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    public function countTotal(array $count): array
+    {
+        $allowed = [];
+        foreach ($this->denominations() as $d) {
+            $allowed[(int) round($d['value'] * 100)] = $d;
+        }
+
+        $cents = 0;
+        $rows = [];
+        foreach ($count as $i => $row) {
+            $value = is_array($row) ? ($row['value'] ?? null) : null;
+            $qty = is_array($row) ? ($row['qty'] ?? null) : null;
+            $key = is_numeric($value) ? (int) round($value * 100) : null;
+            if ($key === null || !isset($allowed[$key])) {
+                throw \Illuminate\Validation\ValidationException::withMessages(["closing_count.$i.value" => 'Esa denominación no está en la lista del salón.']);
+            }
+            if (!is_numeric($qty) || (int) $qty != $qty || $qty < 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages(["closing_count.$i.qty" => 'La cantidad debe ser un número entero, sin negativos.']);
+            }
+            if ((int) $qty === 0) {
+                continue;
+            }
+            $cents += $key * (int) $qty;
+            $rows[$key] = ['value' => $allowed[$key]['value'], 'kind' => $allowed[$key]['kind'], 'qty' => ($rows[$key]['qty'] ?? 0) + (int) $qty];
+        }
+        krsort($rows);
+
+        return [round($cents / 100, 2), array_values($rows)];
+    }
+
+    /**
+     * Lee las listas escritas por la persona («200, 100, 50»). Devuelve
+     * ['billete' => [...], 'moneda' => [...]] o lanza el error del campo.
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    public static function parseDenominations($bills, $coins): array
+    {
+        $out = [];
+        foreach (['billete' => ['bills', $bills], 'moneda' => ['coins', $coins]] as $kind => [$field, $raw]) {
+            $parts = is_array($raw) ? $raw : preg_split('/[\s;,]+/', trim((string) $raw));
+            $values = [];
+            foreach (array_filter($parts, fn ($p) => trim((string) $p) !== '') as $p) {
+                $p = str_replace(',', '.', trim((string) $p));
+                if (!is_numeric($p) || (float) $p <= 0 || (float) $p > 100000 || round((float) $p, 2) != (float) $p) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([$field => "«{$p}» no es un valor válido: usa números mayores que 0, con hasta 2 decimales."]);
+                }
+                $values[] = round((float) $p, 2);
+            }
+            $values = array_values(array_unique($values, SORT_REGULAR));
+            rsort($values);
+            $out[$kind] = $values;
+        }
+        if (!$out['billete'] && !$out['moneda']) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['bills' => 'Indica al menos un billete o una moneda.']);
+        }
+        $all = array_merge($out['billete'], $out['moneda']);
+        if (count($all) !== count(array_unique($all, SORT_REGULAR))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['coins' => 'Un mismo valor no puede ser billete y moneda a la vez.']);
+        }
+
+        return $out;
+    }
 
     /** Monedas sugeridas: código => [nombre, símbolo]. */
     public const CURRENCIES = [

@@ -143,7 +143,7 @@
                 ['label' => 'Cargos',           'icon' => 'bi-briefcase',            'built' => true, 'route' => 'cargos.index',   'pattern' => 'cargos.*'],
                 ['label' => 'Horarios',         'icon' => 'bi-clock',                'built' => true, 'route' => 'schedules.index',  'pattern' => 'schedules.*'],
                 ['label' => 'Asistencia',       'icon' => 'bi-calendar2-check',      'built' => true, 'route' => 'attendance.index', 'pattern' => 'attendance.index'],
-                ['label' => 'Métodos de pago',  'icon' => 'bi-credit-card-2-front',  'built' => true, 'route' => 'payment-methods.index', 'pattern' => 'payment-methods.*'],
+                ['label' => 'Formas de pago',   'icon' => 'bi-credit-card-2-front',  'built' => true, 'route' => 'payment-methods.index', 'pattern' => 'payment-methods.*'],
                 ['label' => 'Preferencias',     'icon' => 'bi-sliders',              'built' => true, 'route' => 'settings.edit', 'pattern' => 'settings.*'],
             ],
         ],
@@ -206,7 +206,8 @@
             // Deriva el permiso <módulo>.view desde el nombre de ruta.
             $module = \Illuminate\Support\Str::before($i['route'] ?? '', '.');
             $module = ['purchase-orders' => 'purchases', 'cash-sessions' => 'cash', 'commission-settlements' => 'commissions'][$module] ?? $module;
-            return $u->is_super_admin || ($co && $u->hasPermissionInCompany($module . '.view', $co));
+            $needed = ['sales.pos' => ['sales.create'], 'sales.index' => ['sales.view', 'sales.create']][$i['route'] ?? ''] ?? [$module . '.view'];
+            return $u->is_super_admin || ($co && collect($needed)->contains(fn ($p) => $u->hasPermissionInCompany($p, $co)));
         });
         if (empty($items)) continue;
         $sectionKey = \Illuminate\Support\Str::slug($section['label']);

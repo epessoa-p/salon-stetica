@@ -48,7 +48,7 @@ class PaymentMethodController extends Controller
 
         try {
             DB::transaction(function () use ($validated, $companyId, $request) {
-                $method = PaymentMethod::create([
+                $method = PaymentMethod::createOrRestore([
                     'company_id'   => $companyId,
                     'name'         => $validated['name'],
                     'code'         => $validated['code'],
@@ -61,9 +61,10 @@ class PaymentMethodController extends Controller
                 ]);
 
                 $this->syncDefault($method);
+                PaymentMethod::ensureDefault($companyId);
             });
 
-            return redirect()->route('payment-methods.index')->with('success', 'Método de pago creado.');
+            return redirect()->route('payment-methods.index')->with('success', 'Forma de pago creada.');
         } catch (\Throwable $e) {
             Log::error('Error al crear método de pago', ['message' => $e->getMessage()]);
             return back()->withInput()->withErrors(['error' => 'No fue posible crear el método de pago.']);
@@ -100,9 +101,10 @@ class PaymentMethodController extends Controller
                 ]);
 
                 $this->syncDefault($paymentMethod);
+                PaymentMethod::ensureDefault($paymentMethod->company_id);
             });
 
-            return redirect()->route('payment-methods.index')->with('success', 'Método de pago actualizado.');
+            return redirect()->route('payment-methods.index')->with('success', 'Forma de pago actualizada.');
         } catch (\Throwable $e) {
             Log::error('Error al actualizar método de pago', ['id' => $paymentMethod->id, 'message' => $e->getMessage()]);
             return back()->withInput()->withErrors(['error' => 'No fue posible actualizar el método de pago.']);
@@ -113,18 +115,21 @@ class PaymentMethodController extends Controller
     {
         $this->authorizeMethod($paymentMethod);
 
-        $used = DB::table('sales')
-            ->where('company_id', $paymentMethod->company_id)
-            ->where('payment_method', $paymentMethod->code)
-            ->exists();
+        if ($paymentMethod->isSystem()) {
+            return back()->withErrors(['error' => 'El efectivo está siempre habilitado: no se puede eliminar.']);
+        }
+
+        $used = DB::table('sales')->where('company_id', $paymentMethod->company_id)->where('payment_method', $paymentMethod->code)->exists()
+            || DB::table('cash_movements')->where('company_id', $paymentMethod->company_id)->where('payment_method', $paymentMethod->code)->exists();
 
         if ($used) {
-            return back()->withErrors(['error' => 'Este método ya tiene ventas registradas. Desactívalo en lugar de eliminarlo.']);
+            return back()->withErrors(['error' => 'Esta forma de pago ya tiene ventas o movimientos de caja. Desactívala en lugar de eliminarla.']);
         }
 
         $paymentMethod->delete();
+        PaymentMethod::ensureDefault($paymentMethod->company_id);
 
-        return redirect()->route('payment-methods.index')->with('success', 'Método de pago eliminado.');
+        return redirect()->route('payment-methods.index')->with('success', 'Forma de pago eliminada.');
     }
 
     /** Carga el catálogo base (efectivo, tarjeta, transferencia, QR). */
@@ -160,7 +165,7 @@ class PaymentMethodController extends Controller
             'is_default'   => ['nullable', 'boolean'],
             'active'       => ['nullable', 'boolean'],
         ], [
-            'code.unique' => 'Ya existe un método con ese código en la empresa.',
+            'code.unique' => 'Ya existe una forma de pago con ese código en la empresa.',
         ]);
     }
 

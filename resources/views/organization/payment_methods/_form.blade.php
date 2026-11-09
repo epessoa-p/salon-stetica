@@ -23,7 +23,8 @@
     <div class="col-md-6">
         <label class="form-label">Código</label>
         <input type="text" name="code" class="form-control no-uppercase" maxlength="40"
-               value="{{ old('code', $method->code) }}" placeholder="Se genera del nombre">
+               value="{{ old('code', $method->code) }}" placeholder="Se genera del nombre" @disabled($method->exists)>
+        @if($method->exists)<input type="hidden" name="code" value="{{ $method->code }}">@endif
         <small class="text-muted">Identificador interno con el que se guardan las ventas. Si lo dejas vacío se genera del nombre.</small>
     </div>
 
@@ -47,7 +48,8 @@
     <div class="col-md-3 d-flex align-items-end">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="active" value="1" id="pm-active"
-                   @checked(old('active', $method->active ?? true))>
+                   @checked(old('active', $method->active ?? true) || $method->isSystem()) @disabled($method->isSystem())>
+            @if($method->isSystem())<input type="hidden" name="active" value="1">@endif
             <label class="form-check-label" for="pm-active">Activo</label>
         </div>
     </div>
@@ -55,19 +57,20 @@
     <div class="col-md-6">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="affects_cash" value="1" id="pm-cash"
-                   @checked(old('affects_cash', $method->affects_cash ?? false))>
-            <label class="form-check-label" for="pm-cash">Suma al efectivo de la caja</label>
+                   @checked(old('affects_cash', $method->affects_cash ?? false) || $method->isSystem()) @disabled($method->isSystem())>
+            @if($method->isSystem())<input type="hidden" name="affects_cash" value="1">@endif
+            <label class="form-check-label" for="pm-cash">Cuenta como efectivo</label>
         </div>
-        <small class="text-muted">Actívalo solo para cobros en efectivo que se cuentan al cerrar el arqueo.</small>
+        <small class="text-muted">{{ $method->isSystem() ? 'El efectivo está siempre habilitado y siempre se cuenta.' : 'Entra al conteo del cierre de caja.' }}</small>
     </div>
 
     <div class="col-md-6">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="is_default" value="1" id="pm-default"
                    @checked(old('is_default', $method->is_default ?? false))>
-            <label class="form-check-label" for="pm-default">Predeterminado en el punto de venta</label>
+            <label class="form-check-label" for="pm-default">Predeterminada en el punto de venta</label>
         </div>
-        <small class="text-muted">Solo un método puede ser el predeterminado.</small>
+        <small class="text-muted">Solo una forma puede ser la predeterminada.</small>
     </div>
 </div>
 

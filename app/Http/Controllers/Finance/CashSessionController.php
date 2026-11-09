@@ -120,22 +120,23 @@ class CashSessionController extends Controller
             return back()->withErrors(['error' => 'La caja ya está cerrada.']);
         }
 
+        $setting = \App\Models\CompanySetting::current($cashSession->register->company_id);
+        $byCount = $setting->countsByDenomination() && $request->has('count');
+
         $validated = $request->validate([
-            'closing_amount' => ['required', 'numeric', 'min:0'],
+            'closing_amount' => [$byCount ? 'nullable' : 'required', 'numeric', 'min:0'],
+            'count'          => ['nullable', 'array'],
             'notes'          => ['nullable', 'string'],
-        ]);
+        ], ['closing_amount.required' => 'Indica cuánto efectivo contaste.']);
 
-        $expected = $cashSession->expectedBalance();
+        // Por billetes y monedas el total sale del conteo, no de lo que diga el formulario.
+        [$counted, $count] = $byCount
+            ? $setting->countTotal(collect($validated['count'] ?? [])->map(fn ($qty, $value) => ['value' => $value, 'qty' => $qty === null || $qty === '' ? 0 : $qty])->values()->all())
+            : [(float) $validated['closing_amount'], null];
 
-        $cashSession->update([
-            'closing_amount'  => $validated['closing_amount'],
-            'expected_amount' => $expected,
-            'difference'      => (float) $validated['closing_amount'] - $expected,
-            'status'          => 'closed',
-            'closed_at'       => now(),
-            'closed_by'       => auth()->id(),
-            'notes'           => $validated['notes'] ?? $cashSession->notes,
-        ]);
+        if (!\App\Models\CashSession::closeWithCount($cashSession->id, $counted, $validated['notes'] ?? null, $count)) {
+            return back()->withErrors(['error' => 'La caja ya está cerrada.']);
+        }
 
         return redirect()->route('cash-sessions.show', $cashSession)->with('success', 'Caja cerrada. Arqueo registrado.');
     }
