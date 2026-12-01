@@ -1,0 +1,36 @@
+<svg width="160" height="100" viewBox="0 0 160 100" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SCZ SOFT">
+  <defs>
+    <linearGradient id="scz-metal" x1="80" y1="6" x2="80" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8ff0cf"/>
+      <stop offset="0.35" stop-color="#3fd9ac"/>
+      <stop offset="0.7" stop-color="#12a682"/>
+      <stop offset="1" stop-color="#0c6f64"/>
+    </linearGradient>
+    <linearGradient id="scz-hi" x1="80" y1="6" x2="80" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="scz-cross-top"><circle cx="80" cy="42" r="9.5"/></clipPath>
+    <clipPath id="scz-cross-bot"><circle cx="80" cy="58" r="9.5"/></clipPath>
+  </defs>
+
+  <g stroke="url(#scz-metal)" fill="none" stroke-width="10" stroke-linejoin="round" stroke-linecap="round">
+    <!-- corchete izquierdo < -->
+    <path d="M31 13 L7 50 L31 87"/>
+    <!-- corchete derecho > -->
+    <path d="M129 13 L153 50 L129 87"/>
+
+    <!-- eslabón derecho (rombo) dibujado primero -->
+    <g stroke-width="9"><rect x="72" y="28" width="44" height="44" rx="3" transform="rotate(45 94 50)"/></g>
+    <!-- eslabón izquierdo (rombo) por encima -->
+    <g stroke-width="9"><rect x="44" y="28" width="44" height="44" rx="3" transform="rotate(45 66 50)"/></g>
+    <!-- tejido: el eslabón derecho pasa POR ENCIMA en el cruce superior -->
+    <g stroke-width="9" clip-path="url(#scz-cross-top)"><rect x="72" y="28" width="44" height="44" rx="3" transform="rotate(45 94 50)"/></g>
+  </g>
+
+  <!-- brillo metálico superior sutil -->
+  <g stroke="url(#scz-hi)" fill="none" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" opacity="0.6">
+    <path d="M31 13 L7 50"/>
+    <path d="M129 13 L153 50"/>
+  </g>
+</svg>

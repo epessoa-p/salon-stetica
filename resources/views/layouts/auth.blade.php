@@ -174,29 +174,48 @@
             margin-top: 12px;
             padding-top: 10px;
             border-top: 1px solid #f0e2e9;
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 8px;
         }
 
-        .auth-signature span {
-            display: block;
+        .auth-signature-label {
             font-size: 0.62rem;
             letter-spacing: 0.08em;
             text-transform: uppercase;
             color: #b98ca6;
-            margin-bottom: 5px;
         }
 
-        .auth-signature img {
-            width: 96px;
-            max-width: 55%;
-            height: auto;
-            border-radius: 8px;
-            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.15);
+        .auth-signature-brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
             transition: transform 0.2s ease;
         }
 
-        .auth-signature img:hover {
-            transform: translateY(-2px);
+        .auth-signature-brand:hover {
+            transform: translateY(-1px);
+        }
+
+        .auth-signature-brand img {
+            width: 30px;
+            height: auto;
+            display: block;
+        }
+
+        .auth-signature-name {
+            font-size: 0.82rem;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            color: #0c6f64;
+            line-height: 1;
+        }
+
+        .auth-signature-name b {
+            font-weight: 800;
+            color: #12a682;
         }
 
         @media (max-width: 480px) {

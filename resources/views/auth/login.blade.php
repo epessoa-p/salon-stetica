@@ -51,8 +51,11 @@
         </form>
 
         <div class="auth-signature">
-            <span>Desarrollado por</span>
-            <img src="{{ asset('images/scz-soft.png') }}" alt="SCZ SOFT" onerror="this.style.display='none'">
+            <span class="auth-signature-label">Desarrollado por</span>
+            <span class="auth-signature-brand">
+                <img src="{{ asset('images/scz-soft-logo.svg') }}" alt="" aria-hidden="true" onerror="this.style.display='none'">
+                <span class="auth-signature-name"><b>SCZ</b>SOFT</span>
+            </span>
         </div>
     </div>
 </div>
