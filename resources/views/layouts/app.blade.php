@@ -216,6 +216,31 @@
                             ? \App\Models\Attendance::where('personal_id', $ownPersonal->id)->whereNull('check_out')->latest('check_in')->first()
                             : null;
                     @endphp
+                    {{-- Acceso a la caja: la sesión que abrió este usuario, o abrir una. --}}
+                    @php
+                        $canCash = $currentCompany && $currentCompany->planAllows('finance')
+                            && ($authUser->is_super_admin || $authUser->hasPermissionInCompany('cash.view', $currentCompany));
+                        $myCashSession = $canCash
+                            ? \App\Models\CashSession::with('register')->where('status', 'open')->where('opened_by', $authUser->id)
+                                ->whereHas('register', fn ($q) => $q->where('company_id', $currentCompany->id))
+                                ->latest('opened_at')->first()
+                            : null;
+                        $canOpenCash = $canCash && ($authUser->is_super_admin || $authUser->hasPermissionInCompany('cash.open', $currentCompany));
+                    @endphp
+                    @if($myCashSession)
+                        <a href="{{ route('cash-sessions.show', $myCashSession) }}" class="btn btn-logout" title="Caja abierta desde las {{ $myCashSession->opened_at?->format('H:i') }}">
+                            <i class="bi bi-cash-stack"></i><span class="d-none d-md-inline"> {{ $myCashSession->register?->name ?? 'Mi caja' }}</span>
+                            <span class="cash-dot" aria-hidden="true"></span>
+                        </a>
+                    @elseif($canOpenCash)
+                        <a href="{{ route('cash-sessions.create') }}" class="btn btn-logout" title="No tienes una caja abierta">
+                            <i class="bi bi-cash-stack"></i><span class="d-none d-md-inline"> Abrir caja</span>
+                        </a>
+                    @elseif($canCash)
+                        <a href="{{ route('cash-sessions.index') }}" class="btn btn-logout">
+                            <i class="bi bi-cash-stack"></i><span class="d-none d-md-inline"> Caja</span>
+                        </a>
+                    @endif
                     @if($ownPersonal)
                         <form action="{{ route('attendance.self') }}" method="POST" class="m-0">
                             @csrf
@@ -885,6 +910,18 @@
     .btn-logout:hover {
         background: color-mix(in srgb, var(--company-header-text) 24%, transparent);
         color: var(--company-header-text);
+    }
+
+    /* Punto verde: la caja del usuario está abierta. */
+    .cash-dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        margin-left: 3px;
+        border-radius: 50%;
+        background: #22c55e;
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--company-header-text) 25%, transparent);
+        vertical-align: middle;
     }
 
     @media (max-width: 991.98px) {

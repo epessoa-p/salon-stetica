@@ -83,6 +83,10 @@
             <p class="small text-muted mb-3"><i class="bi bi-info-circle"></i> {{ $report['note'] }}</p>
         @endif
 
+        @isset($analysis)
+            @include('reports.partials.comparativo')
+        @endisset
+
         {{-- Tablas --}}
         <div class="row g-3">
             @foreach($report['tables'] ?? [] as $table)

@@ -13,7 +13,9 @@ use App\Models\PurchaseOrder;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use Illuminate\Http\Request;
+use App\Services\AnalysisReport;
 use App\Services\FinanceReport;
+use Illuminate\Support\Facades\DB;
 use App\Services\InventoryReport;
 use Illuminate\Support\Carbon;
 
@@ -74,6 +76,16 @@ class ReportController extends Controller
             $data['report'] = $this->build($type, $from, $to, $company->id);
         }
 
+        // Ventas, servicios y personal: los mismos gráficos comparativos de la app
+        // (Análisis). Comparan semana y mes hasta hoy; no dependen del filtro de fechas.
+        if (in_array($type, ['ventas', 'servicios', 'personal'], true)) {
+            $analysis = new AnalysisReport($company->id);
+            $data['analysis'] = $type === 'personal'
+                ? $analysis->personal($this->canSeeCommissions($user, $company))
+                : $analysis->series($type);
+            $data['currency'] = \App\Models\CompanySetting::current($company->id)->currency_symbol;
+        }
+
         return view('reports.index', $data);
     }
 
@@ -89,6 +101,7 @@ class ReportController extends Controller
             'clientes'   => $can('crm', 'clients.view') ? 'Clientes' : null,
             'inventario' => $can('inventory', 'stock.view') ? 'Inventario' : null,
             'compras'    => $can('purchasing', 'purchases.view') ? 'Compras' : null,
+            'personal'   => $can('sales', 'sales.view') && ($user->is_super_admin || $user->hasPermissionInCompany('personal.view', $company)) ? 'Personal' : null,
             'caja'       => $can('finance', 'cash.view') ? 'Caja' : null,
             'analisis'   => $can('sales', 'sales.view') ? 'Análisis' : null,
             'ganancias'  => $can('sales', 'sales.view') && $can('finance', 'cash.view') ? 'Ganancias' : null,
@@ -105,6 +118,7 @@ class ReportController extends Controller
             'clientes'   => $this->clientes($from, $to),
             'inventario' => $this->inventario($from, $to),
             'compras'    => $this->compras($from, $to),
+            'personal'   => $this->personal($from, $to, $companyId),
             'caja'       => $this->caja($from, $to, $companyId),
             'ganancias'  => $this->profitTables($from, $to, $companyId),
             'finanzas'   => $this->financeTables($from, $to, $companyId),
@@ -284,6 +298,95 @@ class ReportController extends Controller
                         ->groupBy('dia')->orderBy('dia')->get()
                         ->map(fn ($r) => [Carbon::parse($r->dia)->format('d/m/Y'), $r->n, number_format($r->monto, 2)])->all(),
                 ],
+            ],
+        ];
+    }
+
+    /** Comisiones solo con el módulo en el plan y permiso de verlas. */
+    protected function canSeeCommissions(\App\Models\User $user, \App\Models\Company $company): bool
+    {
+        return $company->planAllows('commissions')
+            && ($user->is_super_admin || $user->hasPermissionInCompany('commissions.view', $company));
+    }
+
+    /**
+     * Personal en el período: lo vendido (neto de devoluciones), sus servicios,
+     * sus citas y, con permiso, sus comisiones.
+     */
+    protected function personal(Carbon $from, Carbon $to, int $companyId): array
+    {
+        $money = fn ($n) => number_format((float) $n, 2);
+        $qty = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
+
+        $sales = DB::table('sale_details as d')->join('sales as s', 's.id', '=', 'd.sale_id')
+            ->where('s.company_id', $companyId)->where('s.status', 'completada')
+            ->whereNull('s.deleted_at')->whereNull('d.deleted_at')->whereNotNull('d.personal_id')
+            ->whereBetween('s.sale_date', [$from, $to])
+            ->groupBy('d.personal_id')
+            ->selectRaw('d.personal_id as pid')
+            ->selectRaw('SUM(CASE WHEN d.quantity > 0 THEN d.total * (d.quantity - d.returned_quantity) / d.quantity ELSE 0 END) as amount')
+            ->selectRaw('SUM(CASE WHEN d.service_id IS NOT NULL THEN d.quantity - d.returned_quantity ELSE 0 END) as services')
+            ->selectRaw('COUNT(DISTINCT s.id) as tickets')
+            ->get()->keyBy('pid');
+
+        $appts = DB::table('appointments')->where('company_id', $companyId)->whereNull('deleted_at')
+            ->whereNotNull('personal_id')->whereBetween('starts_at', [$from, $to])
+            ->groupBy('personal_id')
+            ->selectRaw("personal_id, COUNT(*) as n, SUM(status = 'completada') as done, SUM(status IN ('cancelada', 'no_show')) as lost")
+            ->get()->keyBy('personal_id');
+
+        $user = auth()->user();
+        $company = \App\Models\Company::find($companyId);
+        $withCommissions = $user && $company && $this->canSeeCommissions($user, $company);
+        $commissions = $withCommissions
+            ? DB::table('commissions')->where('company_id', $companyId)->whereBetween('accrued_at', [$from, $to])
+                ->groupBy('personal_id')->selectRaw('personal_id, SUM(amount) as total')->pluck('total', 'personal_id')
+            : collect();
+
+        $ids = $sales->keys()->merge($appts->keys())->unique();
+        $names = DB::table('personals')->where('company_id', $companyId)->whereIn('id', $ids)->pluck('full_name', 'id');
+
+        $rows = $ids->map(fn ($id) => [
+            'name'       => $names[$id] ?? 'N/D',
+            'amount'     => (float) ($sales[$id]->amount ?? 0),
+            'services'   => (float) ($sales[$id]->services ?? 0),
+            'tickets'    => (int) ($sales[$id]->tickets ?? 0),
+            'appts'      => (int) ($appts[$id]->n ?? 0),
+            'done'       => (int) ($appts[$id]->done ?? 0),
+            'lost'       => (int) ($appts[$id]->lost ?? 0),
+            'commission' => (float) ($commissions[$id] ?? 0),
+        ])->sortByDesc('amount')->values();
+
+        $totalAppts = $rows->sum('appts');
+        $lostRate = $totalAppts ? $rows->sum('lost') * 100 / $totalAppts : 0;
+
+        return [
+            'kpis' => array_values(array_filter([
+                ['label' => 'Vendido por el personal', 'value' => $money($rows->sum('amount')), 'icon' => 'bi-cash-coin', 'color' => '#14b8a6'],
+                ['label' => 'Servicios realizados', 'value' => $qty($rows->sum('services')), 'icon' => 'bi-scissors', 'color' => '#a855f7'],
+                ['label' => 'Citas atendidas', 'value' => $rows->sum('done') . ' de ' . $totalAppts, 'icon' => 'bi-calendar-check', 'color' => '#6366f1'],
+                ['label' => 'Citas perdidas', 'value' => number_format($lostRate, 1) . ' %', 'icon' => 'bi-calendar-x', 'color' => $lostRate > 15 ? '#ef4444' : '#f59e0b'],
+                $withCommissions ? ['label' => 'Comisiones', 'value' => $money($rows->sum('commission')), 'icon' => 'bi-percent', 'color' => '#ec4899'] : null,
+            ])),
+            'tables' => [
+                [
+                    'title' => 'Ventas por profesional',
+                    'head' => ['Profesional', 'Servicios', 'Ventas', 'Total'],
+                    'rows' => $rows->filter(fn ($r) => $r['amount'] != 0 || $r['services'] != 0)
+                        ->map(fn ($r) => [$r['name'], $qty($r['services']), $r['tickets'], $money($r['amount'])])->values()->all(),
+                ],
+                [
+                    'title' => 'Citas por profesional',
+                    'head' => ['Profesional', 'Citas', 'Atendidas', 'Perdidas'],
+                    'rows' => $rows->filter(fn ($r) => $r['appts'] > 0)->sortByDesc('appts')
+                        ->map(fn ($r) => [$r['name'], $r['appts'], $r['done'], $r['lost']])->values()->all(),
+                ],
+                ...($withCommissions ? [[
+                    'title' => 'Comisiones generadas',
+                    'head' => ['Profesional', 'Vendido', 'Comisión'],
+                    'rows' => $rows->filter(fn ($r) => $r['commission'] != 0)->sortByDesc('commission')
+                        ->map(fn ($r) => [$r['name'], $money($r['amount']), $money($r['commission'])])->values()->all(),
+                ]] : []),
             ],
         ];
     }

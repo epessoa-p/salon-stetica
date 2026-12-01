@@ -68,6 +68,14 @@
         var calendar = new FullCalendar.Calendar(el, {
             initialView: 'dayGridMonth',
             locale: 'es',
+            firstDay: 1,
+            // Textos fijos: no dependen de que cargue el archivo de idiomas.
+            buttonText: { today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día', list: 'Lista' },
+            buttonHints: { prev: 'Anterior', next: 'Siguiente', today: 'Ir a hoy' },
+            viewHints: 'Vista de $0',
+            allDayText: 'Todo el día',
+            moreLinkText: function (n) { return '+ ' + n + ' más'; },
+            noEventsText: 'No hay citas para mostrar',
             height: 'auto',
             headerToolbar: {
                 left: 'prev,next today',
