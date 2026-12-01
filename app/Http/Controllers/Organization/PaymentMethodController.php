@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Organization;
 
 use App\Http\Controllers\Controller;
 use App\Models\Company;
+use App\Models\FinancialAccount;
 use App\Models\PaymentMethod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ class PaymentMethodController extends Controller
 {
     public function index()
     {
-        $methods = PaymentMethod::with('company')
+        $methods = PaymentMethod::with(['company', 'account'])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get();
@@ -33,6 +34,7 @@ class PaymentMethodController extends Controller
             'method'    => new PaymentMethod(['active' => true, 'affects_cash' => false, 'sort_order' => 0]),
             'companies' => $this->companiesForUser(),
             'icons'     => PaymentMethod::iconOptions(),
+            'accounts'  => $this->accountsFor($this->companyId()),
         ]);
     }
 
@@ -54,6 +56,7 @@ class PaymentMethodController extends Controller
                     'code'         => $validated['code'],
                     'icon'         => $validated['icon'] ?? null,
                     'affects_cash' => $request->boolean('affects_cash'),
+                    'financial_account_id' => $validated['financial_account_id'] ?? null,
                     'is_default'   => $request->boolean('is_default'),
                     'active'       => $request->boolean('active', true),
                     'sort_order'   => (int) ($validated['sort_order'] ?? 0),
@@ -79,6 +82,7 @@ class PaymentMethodController extends Controller
             'method'    => $paymentMethod,
             'companies' => $this->companiesForUser(),
             'icons'     => PaymentMethod::iconOptions(),
+            'accounts'  => $this->accountsFor($paymentMethod->company_id),
         ]);
     }
 
@@ -95,6 +99,7 @@ class PaymentMethodController extends Controller
                     'code'         => $validated['code'],
                     'icon'         => $validated['icon'] ?? null,
                     'affects_cash' => $request->boolean('affects_cash'),
+                    'financial_account_id' => $validated['financial_account_id'] ?? null,
                     'is_default'   => $request->boolean('is_default'),
                     'active'       => $request->boolean('active', true),
                     'sort_order'   => (int) ($validated['sort_order'] ?? 0),
@@ -162,11 +167,21 @@ class PaymentMethodController extends Controller
             'icon'         => ['nullable', 'string', 'max:40'],
             'sort_order'   => ['nullable', 'integer', 'min:0', 'max:999'],
             'affects_cash' => ['nullable', 'boolean'],
+            'financial_account_id' => ['nullable', 'integer', Rule::exists('financial_accounts', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'is_default'   => ['nullable', 'boolean'],
             'active'       => ['nullable', 'boolean'],
         ], [
+            'financial_account_id.exists' => 'Elige una cuenta de la empresa.',
             'code.unique' => 'Ya existe una forma de pago con ese código en la empresa.',
         ]);
+    }
+
+    /** Cuentas de Tesorería que pueden ser destino de una forma de pago. */
+    protected function accountsFor(?int $companyId)
+    {
+        return $companyId
+            ? FinancialAccount::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name', 'type'])
+            : collect();
     }
 
     /** Solo un método puede quedar como predeterminado por empresa. */

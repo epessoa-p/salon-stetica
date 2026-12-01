@@ -46,9 +46,27 @@
             {{-- Moneda e impuestos --}}
             <div class="col-lg-6">
                 <div class="card border-0 shadow-sm h-100">
-                    <div class="card-header bg-white border-0 pt-3"><h6 class="fw-bold mb-0"><i class="bi bi-cash-stack text-success"></i> Moneda e impuestos</h6></div>
+                    <div class="card-header bg-white border-0 pt-3"><h6 class="fw-bold mb-0"><i class="bi bi-cash-stack text-success"></i> País, moneda e impuestos</h6></div>
                     <div class="card-body pt-2">
                         <div class="row g-3">
+                            <div class="col-md-5">
+                                <label class="form-label small">País</label>
+                                <select name="country" id="country" class="form-select">
+                                    @foreach($countries as $code => $info)
+                                        <option value="{{ $code }}" data-currency="{{ $info[1] }}" data-tz="{{ $info[2] }}" @selected(old('country', $setting->country) === $code)>{{ $info[0] }}</option>
+                                    @endforeach
+                                    <option value="" @selected(!old('country', $setting->country))>Sin indicar / otro</option>
+                                </select>
+                            </div>
+                            <div class="col-md-7">
+                                <label class="form-label small">Zona horaria</label>
+                                <select name="timezone" id="timezone" class="form-select">
+                                    @foreach($timezones as $id => $label)
+                                        <option value="{{ $id }}" @selected(old('timezone', $setting->timezoneName()) === $id)>{{ $label }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Hora actual del salón: {{ now($setting->timezoneName())->format('d/m/Y H:i') }}</small>
+                            </div>
                             <div class="col-md-7">
                                 <label class="form-label small">Moneda</label>
                                 <select name="currency" id="currency" class="form-select">
@@ -123,10 +141,7 @@
                                 <input type="number" min="5" max="240" step="5" name="appointment_slot_minutes" class="form-control no-uppercase" value="{{ old('appointment_slot_minutes', $setting->appointment_slot_minutes) }}">
                             </div>
                             <div class="col-md-5 d-flex align-items-center pt-3">
-                                <div class="form-check form-switch">
-                                    <input class="form-check-input" type="checkbox" name="require_cash_session" value="1" id="require_cash_session" @checked(old('require_cash_session', $setting->require_cash_session))>
-                                    <label class="form-check-label small" for="require_cash_session">Exigir caja abierta para vender</label>
-                                </div>
+                                <small class="text-muted"><i class="bi bi-lock"></i> Ventas, cobros y devoluciones siempre se registran en una caja abierta.</small>
                             </div>
                             @php
                                 $denoms = collect($setting->denominations());
@@ -207,6 +222,17 @@
         currency.addEventListener('change', function () {
             var s = this.options[this.selectedIndex].getAttribute('data-symbol');
             if (s) symbol.value = s;
+        });
+    }
+    // Al cambiar el país se proponen su zona horaria y su moneda.
+    var country = document.getElementById('country');
+    var timezone = document.getElementById('timezone');
+    if (country && timezone && currency) {
+        country.addEventListener('change', function () {
+            var opt = this.options[this.selectedIndex];
+            var tz = opt.getAttribute('data-tz'), c = opt.getAttribute('data-currency');
+            if (tz) timezone.value = tz;
+            if (c && currency.value !== c) { currency.value = c; currency.dispatchEvent(new Event('change')); }
         });
     }
 

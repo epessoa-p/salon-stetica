@@ -98,9 +98,9 @@ class CashMovementController extends Controller
             'personal_id'     => ['nullable', Rule::exists('personals', 'id')->where('company_id', $companyId)],
         ]);
 
-        // Todo gasto sale de una caja abierta o de una cuenta; un ingreso puede solo registrarse.
+        // Todo gasto e ingreso se registra en una caja abierta o en una cuenta.
         try {
-            [$sessionId, $accountId] = $this->accounts->sourceFromRequest($request, $companyId, $type === 'egreso');
+            [$sessionId, $accountId] = $this->accounts->sourceFromRequest($request, $companyId);
             $method = $type === 'egreso' ? 'spend' : 'receive';
             $this->accounts->{$method}($companyId, $sessionId, $accountId, $validated);
         } catch (DomainException $e) {

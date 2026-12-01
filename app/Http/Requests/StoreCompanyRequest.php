@@ -24,6 +24,10 @@ class StoreCompanyRequest extends FormRequest
             'admin_name'     => ['required', 'string', 'max:120'],
             'admin_email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'admin_password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'currency'       => ['required', Rule::in(array_keys(\App\Models\CompanySetting::CURRENCIES))],
+            'currency_symbol' => ['nullable', 'string', 'max:10'],
+            'country'        => ['nullable', Rule::in(array_keys(\App\Models\CompanySetting::COUNTRIES))],
+            'timezone'       => ['required', Rule::in(array_keys(\App\Models\CompanySetting::timezoneOptions()))],
         ];
 
         return $onCreate + [
@@ -52,6 +56,11 @@ class StoreCompanyRequest extends FormRequest
             'admin_email.required' => 'Escribe el correo del administrador: con él inicia sesión.',
             'admin_email.unique' => 'Ese correo ya tiene un usuario en el sistema.',
             'admin_password.min' => 'La contraseña debe tener al menos 8 caracteres (o déjala vacía para generarla).',
+            'currency.required' => 'Elige la moneda de la empresa.',
+            'currency.in' => 'Elige una moneda de la lista.',
+            'country.in' => 'Elige un país de la lista.',
+            'timezone.required' => 'Elige la zona horaria del salón.',
+            'timezone.in' => 'Elige una zona horaria de la lista.',
         ];
     }
 }

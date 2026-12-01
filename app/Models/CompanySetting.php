@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Tenancy;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,7 +19,7 @@ class CompanySetting extends Model
 
     protected $fillable = [
         'company_id',
-        'currency', 'currency_symbol',
+        'currency', 'currency_symbol', 'country', 'timezone',
         'tax_rate', 'tax_included', 'tax_label',
         'invoice_business_name', 'invoice_nit', 'invoice_address', 'invoice_phone', 'invoice_footer',
         'sale_prefix', 'sale_padding', 'quote_valid_days', 'receivable_default_days',
@@ -65,6 +66,15 @@ class CompanySetting extends Model
         'loyalty_expiry_months'    => 12,
     ];
 
+    /**
+     * Todo movimiento de dinero exige una caja abierta (o una cuenta). Ya no es
+     * una preferencia: siempre es verdadero, aunque la columna diga otra cosa.
+     */
+    protected function requireCashSession(): Attribute
+    {
+        return Attribute::get(fn () => true);
+    }
+
     /** Cómo se cuenta el efectivo al cerrar caja. */
     public const CLOSE_MODES = [
         'monto'          => 'Un solo monto',
@@ -77,11 +87,101 @@ class CompanySetting extends Model
         'moneda'  => [5, 2, 1, 0.5, 0.2, 0.1],
     ];
 
+    /**
+     * Lista sugerida de cada moneda de CURRENCIES. Cada empresa la puede editar en
+     * Preferencias. Una moneda que no está aquí usa la de bolivianos.
+     */
+    public const CURRENCY_DENOMINATIONS = [
+        'BOB' => self::DEFAULT_DENOMINATIONS,
+        'USD' => ['billete' => [100, 50, 20, 10, 5, 1], 'moneda' => [0.5, 0.25, 0.1, 0.05, 0.01]],
+        'ARS' => ['billete' => [20000, 10000, 2000, 1000, 500, 200, 100], 'moneda' => [10, 5, 2, 1]],
+        'CLP' => ['billete' => [20000, 10000, 5000, 2000, 1000], 'moneda' => [500, 100, 50, 10]],
+        'PEN' => ['billete' => [200, 100, 50, 20, 10], 'moneda' => [5, 2, 1, 0.5, 0.2, 0.1]],
+        'COP' => ['billete' => [100000, 50000, 20000, 10000, 5000, 2000], 'moneda' => [1000, 500, 200, 100, 50]],
+        'MXN' => ['billete' => [1000, 500, 200, 100, 50, 20], 'moneda' => [10, 5, 2, 1, 0.5]],
+        'EUR' => ['billete' => [200, 100, 50, 20, 10, 5], 'moneda' => [2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01]],
+        'VES' => ['billete' => [200, 100, 50, 20, 10, 5], 'moneda' => [1, 0.5]],
+        'PYG' => ['billete' => [100000, 50000, 20000, 10000, 5000, 2000], 'moneda' => [1000, 500, 100, 50]],
+        'UYU' => ['billete' => [2000, 1000, 500, 200, 100, 50, 20], 'moneda' => [10, 5, 2, 1]],
+    ];
+
+    /**
+     * Países con su moneda y zona horaria sugeridas (se pueden cambiar).
+     * Código ISO => [nombre, moneda, zona horaria].
+     */
+    public const COUNTRIES = [
+        'AR' => ['Argentina', 'ARS', 'America/Argentina/Buenos_Aires'],
+        'BO' => ['Bolivia', 'BOB', 'America/La_Paz'],
+        'CL' => ['Chile', 'CLP', 'America/Santiago'],
+        'CO' => ['Colombia', 'COP', 'America/Bogota'],
+        'EC' => ['Ecuador', 'USD', 'America/Guayaquil'],
+        'ES' => ['España', 'EUR', 'Europe/Madrid'],
+        'US' => ['Estados Unidos', 'USD', 'America/New_York'],
+        'MX' => ['México', 'MXN', 'America/Mexico_City'],
+        'PA' => ['Panamá', 'USD', 'America/Panama'],
+        'PY' => ['Paraguay', 'PYG', 'America/Asuncion'],
+        'PE' => ['Perú', 'PEN', 'America/Lima'],
+        'UY' => ['Uruguay', 'UYU', 'America/Montevideo'],
+        'VE' => ['Venezuela', 'VES', 'America/Caracas'],
+    ];
+
+    /**
+     * Zona horaria del salón. Sin configurar (empresas anteriores) o inválida:
+     * la del sistema (America/La_Paz).
+     */
+    public function timezoneName(): string
+    {
+        $tz = $this->timezone;
+
+        return $tz && in_array($tz, \DateTimeZone::listIdentifiers(), true) ? $tz : Tenancy::defaultTimezone();
+    }
+
+    /** Zonas para elegir (América, Europa y Atlántico), con su diferencia con UTC de hoy. */
+    public static function timezoneOptions(): array
+    {
+        static $options = null;
+
+        if ($options === null) {
+            $options = [];
+            $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            foreach (\DateTimeZone::listIdentifiers(\DateTimeZone::AMERICA | \DateTimeZone::EUROPE | \DateTimeZone::ATLANTIC) as $id) {
+                $offset = (new \DateTimeZone($id))->getOffset($now);
+                $options[$id] = str_replace('_', ' ', $id) . ' (UTC' . ($offset < 0 ? '−' : '+') . gmdate('H:i', abs($offset)) . ')';
+            }
+        }
+
+        return $options;
+    }
+
+    /** Lista sugerida para una moneda. */
+    public static function defaultDenominationsFor(?string $currency): array
+    {
+        return self::CURRENCY_DENOMINATIONS[strtoupper((string) $currency)] ?? self::DEFAULT_DENOMINATIONS;
+    }
+
+    /**
+     * Qué guardar: si la lista es la sugerida de la moneda (la anterior o la nueva),
+     * null, para que siga a la moneda si esta cambia; si no, la lista propia.
+     */
+    public static function denominationsToStore(array $parsed, ?string $currency, ?string $previousCurrency = null): ?array
+    {
+        $same = fn (array $a, array $b) => array_map('floatval', $a['billete']) == array_map('floatval', $b['billete'])
+            && array_map('floatval', $a['moneda']) == array_map('floatval', $b['moneda']);
+
+        foreach (array_unique(array_filter([$currency, $previousCurrency])) as $code) {
+            if ($same($parsed, self::defaultDenominationsFor($code))) {
+                return null;
+            }
+        }
+
+        return $parsed;
+    }
+
     /** Lista de la empresa: [['value' => 200.0, 'kind' => 'billete'], ...], de mayor a menor. */
     public function denominations(): array
     {
         $saved = $this->cash_denominations;
-        $groups = is_array($saved) && isset($saved['billete'], $saved['moneda']) ? $saved : self::DEFAULT_DENOMINATIONS;
+        $groups = is_array($saved) && isset($saved['billete'], $saved['moneda']) ? $saved : self::defaultDenominationsFor($this->currency);
 
         $list = [];
         foreach (['billete', 'moneda'] as $kind) {
@@ -179,6 +279,9 @@ class CompanySetting extends Model
         'COP' => ['Peso colombiano', '$'],
         'MXN' => ['Peso mexicano', '$'],
         'EUR' => ['Euro', '€'],
+        'VES' => ['Bolívar venezolano', 'Bs.'],
+        'PYG' => ['Guaraní paraguayo', '₲'],
+        'UYU' => ['Peso uruguayo', '$U'],
     ];
 
     /** Caché por request para no consultar en cada vista. */

@@ -377,9 +377,9 @@ class CommissionService
                 );
             }
 
-            // El dinero sale de una cuenta o, si el salón usa caja, de un turno abierto.
+            // El dinero sale de una cuenta o de un turno de caja abierto: nunca de ningún lado.
             $session = null;
-            if (!$accountId && $this->companyUsesCash($companyId)) {
+            if (!$accountId) {
                 $session = $cashSessionId
                     ? CashSession::where('id', $cashSessionId)
                         ->where('status', 'open')

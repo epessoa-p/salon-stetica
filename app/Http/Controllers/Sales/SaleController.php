@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Sales;
 
 use App\Http\Controllers\Controller;
+use App\Models\CashSession;
 use App\Models\CompanySetting;
 use App\Models\Sale;
 use App\Services\CheckoutService;
@@ -157,6 +158,26 @@ class SaleController extends Controller
         return back()->with('success', $message);
     }
 
+    /**
+     * Turno abierto para devolver el dinero: la misma caja, otra de la sucursal o
+     * cualquiera de la empresa. @throws DomainException
+     */
+    protected function openSessionForRefund(Sale $sale): CashSession
+    {
+        $open = fn () => CashSession::where('status', 'open')
+            ->whereHas('register', fn ($q) => $q->withoutGlobalScopes()->where('company_id', $sale->company_id));
+
+        $session = $open()->where('cash_register_id', (int) $sale->session?->cash_register_id)->first()
+            ?? $open()->whereHas('register', fn ($q) => $q->withoutGlobalScopes()->where('branch_id', $sale->branch_id))->first()
+            ?? $open()->first();
+
+        if (!$session) {
+            throw new DomainException('Para anular esta venta abre una caja: el dinero que se devuelve debe salir de una caja abierta.');
+        }
+
+        return $session;
+    }
+
     /** Anulación dentro de la transacción. Lanza DomainException si no se puede. */
     protected function voidInTransaction(Sale $sale): array
     {
@@ -173,7 +194,13 @@ class SaleController extends Controller
             $this->stock->move((int) $item->product_id, (float) $item->quantity, 'entrada', $sale->company_id, $sale->sale_number, 'Anulación venta ' . $sale->sale_number, $sale->branch_id);
         }
 
+        // El dinero que se devuelve sale de una caja abierta: la de la venta si sigue
+        // abierta o, si ya cerró, otra abierta (el cierre hecho no se altera).
         $session = $sale->session;
+        $refunds = $sale->paidInMoney() > 0 || ((float) $sale->tip > 0 && !$sale->tip_settlement_id);
+        if ($refunds && !($session && $session->isOpen())) {
+            $session = $this->openSessionForRefund($sale);
+        }
         if ($session && $session->isOpen()) {
             // Sale de caja solo lo que entró en dinero (lo pagado con saldo
             // vuelve como saldo; lo fiado nunca entró).

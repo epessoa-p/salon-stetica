@@ -76,7 +76,7 @@ class AccountService
         }
 
         if ($required) {
-            throw new DomainException('Elige de dónde sale el dinero: una caja abierta o una cuenta.');
+            throw new DomainException('Elige dónde se registra el dinero: una caja abierta o una cuenta.');
         }
 
         return [null, null];
@@ -324,6 +324,9 @@ class AccountService
                 'category'      => CashMovement::CATEGORY_TRANSFER,
                 'movement_date' => today(),
                 'reference'     => $expense->number,
+                // Vuelve por la misma forma: un gasto en efectivo regresa al cajón; uno por
+                // QR no suma efectivo (su línea en la cuenta destino se anula con el gasto).
+                'payment_method' => $expense->payment_method ?: 'efectivo',
             ]);
         });
     }

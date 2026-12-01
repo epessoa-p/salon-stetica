@@ -227,6 +227,8 @@ class SettingsController extends ApiController
             'methods' => $methods->map(fn ($m) => $this->methodRow($m))->values(),
             'can'     => ['create' => $this->can('payment-methods.create'), 'edit' => $this->can('payment-methods.edit'), 'close_settings' => $this->can('settings.edit')],
             'close'   => $this->closeSettingsRow(),
+            'accounts' => \App\Models\FinancialAccount::withoutGlobalScopes()->where('company_id', $this->company()->id)->where('active', true)
+                ->orderBy('name')->get(['id', 'name'])->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values(),
         ]);
     }
 
@@ -299,7 +301,10 @@ class SettingsController extends ApiController
         $setting = CompanySetting::firstOrNew(['company_id' => $companyId]);
         $setting->cash_close_mode = $data['mode'];
         if ($request->has('bills') || $request->has('coins')) {
-            $setting->cash_denominations = CompanySetting::parseDenominations($data['bills'] ?? [], $data['coins'] ?? []);
+            $setting->cash_denominations = CompanySetting::denominationsToStore(
+                CompanySetting::parseDenominations($data['bills'] ?? [], $data['coins'] ?? []),
+                $setting->currency,
+            );
         }
         $setting->save();
         CompanySetting::forget($companyId);
@@ -428,8 +433,10 @@ class SettingsController extends ApiController
             'icon'         => ['nullable', 'string', 'max:40'],
             'sort_order'   => ['nullable', 'integer', 'min:0', 'max:999'],
             'affects_cash' => ['nullable', 'boolean'],
+            'financial_account_id' => ['nullable', 'integer', Rule::exists('financial_accounts', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'is_default'   => ['nullable', 'boolean'],
         ], [
+            'financial_account_id.exists' => 'Elige una cuenta de la empresa.',
             'name.required' => 'Escribe el nombre de la forma de pago.',
             'code.required' => 'Escribe el nombre de la forma de pago.',
             'code.unique'   => 'Ya existe una forma de pago con ese nombre o código.',
@@ -442,7 +449,8 @@ class SettingsController extends ApiController
             'sort_order'   => (int) ($data['sort_order'] ?? 0),
             'affects_cash' => $request->boolean('affects_cash'),
             'is_default'   => $request->boolean('is_default'),
-        ];
+        ] + ($request->has('financial_account_id') ? ['financial_account_id' => $data['financial_account_id'] ?? null] : []);
+        // Una app anterior no envía la cuenta: se conserva la que tenía.
     }
 
     /** Solo un método puede quedar como predeterminado por empresa. */
@@ -471,6 +479,8 @@ class SettingsController extends ApiController
             'sort_order'   => (int) $m->sort_order,
             // Efectivo: siempre habilitado y siempre cuenta en el cierre.
             'is_system'    => $m->isSystem(),
+            'financial_account_id' => $m->financial_account_id ? (int) $m->financial_account_id : null,
+            'account'      => $m->financial_account_id ? \App\Models\FinancialAccount::withoutGlobalScopes()->whereKey($m->financial_account_id)->value('name') : null,
         ];
     }
 }

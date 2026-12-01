@@ -58,7 +58,7 @@ class CommissionController extends Controller
             $data['tipSales'] = $this->tipSales($companyId, $personal->id, $from, $to);
             $data['pendingTotal'] = (float) $this->service->pendingCommissions($companyId, $personal->id, $from, $to)->sum('amount');
             $data['pendingTips'] = (float) $this->service->pendingTips($companyId, $personal->id, $from, $to)->sum('tip');
-            $data['usesCash'] = $this->service->companyUsesCash($companyId);
+            $data['usesCash'] = true; // el pago siempre sale de una caja abierta o de una cuenta
             $data['sources'] = app(\App\Services\AccountService::class)->sourceOptions($companyId);
             $data['openSessions'] = CashSession::with('register')
                 ->where('status', 'open')

@@ -27,7 +27,10 @@ class CompanyController extends Controller
     public function create()
     {
         return view('system.companies.create', [
-            'plans' => Plan::where('active', true)->orderBy('sort_order')->orderBy('price')->get(),
+            'plans'      => Plan::where('active', true)->orderBy('sort_order')->orderBy('price')->get(),
+            'currencies' => \App\Models\CompanySetting::CURRENCIES,
+            'countries'  => \App\Models\CompanySetting::COUNTRIES,
+            'timezones'  => \App\Models\CompanySetting::timezoneOptions(),
         ]);
     }
 
@@ -35,8 +38,8 @@ class CompanyController extends Controller
     {
         $data = $request->validated();
         $planId = $data['plan_id'] ?? null;
-        $setup = array_intersect_key($data, array_flip(['branch_name', 'branch_address', 'admin_name', 'admin_email', 'admin_password']));
-        unset($data['plan_id'], $data['branch_name'], $data['branch_address'], $data['admin_name'], $data['admin_email'], $data['admin_password']);
+        $setup = array_intersect_key($data, array_flip(['branch_name', 'branch_address', 'admin_name', 'admin_email', 'admin_password', 'currency', 'currency_symbol', 'country', 'timezone']));
+        unset($data['plan_id'], $data['branch_name'], $data['branch_address'], $data['admin_name'], $data['admin_email'], $data['admin_password'], $data['currency'], $data['currency_symbol'], $data['country'], $data['timezone']);
 
         if ($request->hasFile('logo')) {
             $data['logo'] = $request->file('logo')->store('logos', 'public');

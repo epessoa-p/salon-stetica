@@ -51,12 +51,12 @@
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
                 <h6 class="fw-bold mb-1"><i class="bi bi-credit-card"></i> Otras formas de pago</h6>
-                <p class="small text-muted mb-2">No entran en el conteo de efectivo.</p>
+                <p class="small text-muted mb-2">No entran en el conteo de efectivo. Las que tienen cuenta destino ya se registraron en esa cuenta.</p>
                 <table class="table table-sm align-middle mb-0">
                     <thead><tr><th>Forma</th><th class="text-end">Ingresos</th><th class="text-end">Egresos</th><th class="text-end">Neto</th></tr></thead>
                     <tbody>
                         @foreach($others as $o)
-                            <tr><td>{{ $o['method'] }}</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}</td></tr>
+                            <tr><td>{{ $o['method'] }}@if(!empty($o['account']))<span class="text-muted small"> → {{ $o['account'] }}</span>@endif</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}</td></tr>
                         @endforeach
                     </tbody>
                     <tfoot><tr><th>Total</th><th></th><th></th><th class="text-end">{{ number_format(array_sum(array_column($others, 'net')), 2) }}</th></tr></tfoot>

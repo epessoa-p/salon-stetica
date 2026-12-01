@@ -214,7 +214,7 @@ class CashController extends ApiController
             'legacy'     => $s->isLegacyClose(),
             'sales_count' => $s->sales()->where('status', '!=', 'anulada')->count(),
             // Las demás formas: se muestran con su monto, pero no entran al conteo.
-            'other_methods' => array_map(fn ($r) => ['method' => $r['method'], 'in' => $r['in'], 'out' => $r['out'], 'net' => $r['net']], $s->otherMethods()),
+            'other_methods' => array_map(fn ($r) => ['method' => $r['method'] . (!empty($r['account']) ? ' → ' . $r['account'] : ''), 'account' => $r['account'] ?? null, 'in' => $r['in'], 'out' => $r['out'], 'net' => $r['net']], $s->otherMethods()),
             'by_method'  => array_map(fn ($r) => ['method' => $r['method'], 'net' => $r['net'], 'cash' => $r['cash']], $s->totalsByMethod()),
             'close_mode'    => $setting->cash_close_mode,
             'denominations' => $setting->denominations(),

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Caja;
 use App\Models\Cargo;
 use App\Models\Company;
+use App\Models\CompanySetting;
 use App\Models\ExpenseCategory;
 use App\Models\FinancialAccount;
 use App\Models\MessageTemplate;
@@ -67,11 +68,34 @@ class CompanyProvisioner
     public const THANKS_TEMPLATE = ['Gracias por tu visita', 'Hola {nombre}, gracias por visitarnos en {salon}. ¡Esperamos verte pronto!'];
 
     /**
-     * @param  array{branch_name?: ?string, branch_address?: ?string, admin_name: string, admin_email: string, admin_password?: ?string}  $data
+     * @param  array{branch_name?: ?string, branch_address?: ?string, admin_name: string, admin_email: string, admin_password?: ?string, currency?: ?string, currency_symbol?: ?string, country?: ?string, timezone?: ?string}  $data
      * @return array{company: string, branch: string, caja: string, name: string, username: string, email: string, password: string, generated: bool}
      */
     public function provision(Company $company, array $data): array
     {
+        // País, moneda y zona horaria: los elegidos o, si no vienen, los
+        // predeterminados (Bolivia: Bs y hora de La Paz).
+        $prefs = [];
+        $country = strtoupper(trim((string) ($data['country'] ?? '')));
+        if (isset(CompanySetting::COUNTRIES[$country])) {
+            $prefs['country'] = $country;
+        }
+        $currency = strtoupper(trim((string) ($data['currency'] ?? ''))) ?: (isset($prefs['country']) ? CompanySetting::COUNTRIES[$country][1] : '');
+        if ($currency !== '') {
+            $prefs['currency'] = $currency;
+            $prefs['currency_symbol'] = trim((string) ($data['currency_symbol'] ?? '')) ?: (CompanySetting::CURRENCIES[$currency][1] ?? $currency);
+        }
+        $timezone = trim((string) ($data['timezone'] ?? ''));
+        if (in_array($timezone, \DateTimeZone::listIdentifiers(), true)) {
+            $prefs['timezone'] = $timezone;
+        } elseif (isset($prefs['country'])) {
+            $prefs['timezone'] = CompanySetting::COUNTRIES[$country][2];
+        }
+        if ($prefs) {
+            CompanySetting::updateOrCreate(['company_id' => $company->id], $prefs);
+            CompanySetting::forget($company->id);
+        }
+
         $branchName = mb_strtoupper(trim($data['branch_name'] ?? '') ?: 'SUCURSAL PRINCIPAL');
         $address = $data['branch_address'] ?? $company->address;
 
@@ -142,6 +166,13 @@ class CompanyProvisioner
         PaymentMethod::seedDefaultsFor($company->id);
         ExpenseCategory::ensureDefaults($company->id);
         $this->seedSalonDefaults($company->id, $user->id);
+
+        // Lo cobrado por QR, tarjeta o transferencia llega al banco.
+        $bank = FinancialAccount::withoutGlobalScopes()->where('company_id', $company->id)->where('type', 'banco')->value('id');
+        if ($bank) {
+            PaymentMethod::withoutGlobalScopes()->where('company_id', $company->id)
+                ->whereIn('code', ['qr', 'tarjeta', 'transferencia'])->update(['financial_account_id' => $bank]);
+        }
 
         return [
             'company'   => $company->name,

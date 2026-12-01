@@ -21,6 +21,8 @@ class SettingController extends Controller
             'companies'  => $companies,
             'setting'    => $company ? CompanySetting::firstOrNew(['company_id' => $company->id]) : new CompanySetting(),
             'currencies' => CompanySetting::CURRENCIES,
+            'countries'  => CompanySetting::COUNTRIES,
+            'timezones'  => CompanySetting::timezoneOptions(),
         ]);
     }
 
@@ -35,6 +37,8 @@ class SettingController extends Controller
         $validated = $request->validate([
             'currency'                 => ['required', 'string', 'max:10'],
             'currency_symbol'          => ['required', 'string', 'max:10'],
+            'country'                  => ['nullable', 'in:' . implode(',', array_keys(CompanySetting::COUNTRIES))],
+            'timezone'                 => ['required', 'in:' . implode(',', array_keys(CompanySetting::timezoneOptions()))],
             'tax_rate'                 => ['required', 'numeric', 'min:0', 'max:100'],
             'tax_label'                => ['required', 'string', 'max:30'],
             'invoice_business_name'    => ['nullable', 'string', 'max:255'],
@@ -51,13 +55,16 @@ class SettingController extends Controller
         ]);
 
         $validated['tax_included'] = $request->boolean('tax_included');
-        $validated['require_cash_session'] = $request->boolean('require_cash_session');
         $validated += $request->validate([
             'cash_close_mode' => ['required', 'in:' . implode(',', array_keys(CompanySetting::CLOSE_MODES))],
             'bills'           => ['nullable', 'string', 'max:300'],
             'coins'           => ['nullable', 'string', 'max:300'],
         ]);
-        $validated['cash_denominations'] = CompanySetting::parseDenominations($validated['bills'] ?? '', $validated['coins'] ?? '');
+        $validated['cash_denominations'] = CompanySetting::denominationsToStore(
+            CompanySetting::parseDenominations($validated['bills'] ?? '', $validated['coins'] ?? ''),
+            $validated['currency'],
+            CompanySetting::where('company_id', $company->id)->value('currency'),
+        );
         unset($validated['bills'], $validated['coins']);
 
         try {

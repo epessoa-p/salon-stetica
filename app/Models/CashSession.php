@@ -67,6 +67,7 @@ class CashSession extends Model
         $companyId = (int) Caja::withoutGlobalScopes()->whereKey($this->cash_register_id)->value('company_id');
         $flags = PaymentMethod::cashFlags($companyId);
         $names = PaymentMethod::allNames($companyId);
+        $destinations = PaymentMethod::destinationNames($companyId);
 
         $sums = DB::table('cash_movements')->where('cash_session_id', $this->id)->whereNull('deleted_at')
             ->groupBy('payment_method', 'type')
@@ -79,6 +80,7 @@ class CashSession extends Model
                 'code'   => $code,
                 'method' => $names[$code] ?? PaymentMethod::fallbackOptions()[$code] ?? Str::title(str_replace(['_', '-'], ' ', $code)),
                 'cash'   => PaymentMethod::countsAsCash($code, $flags),
+                'account' => PaymentMethod::countsAsCash($code, $flags) ? null : ($destinations[$code] ?? null),
                 'in'     => 0.0,
                 'out'    => 0.0,
             ];

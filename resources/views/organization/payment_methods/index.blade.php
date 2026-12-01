@@ -41,6 +41,7 @@
                                 <th>Código</th>
                                 @if(auth()->user()->is_super_admin)<th>Empresa</th>@endif
                                 <th class="text-center">Cuenta como efectivo</th>
+                                <th>Cuenta destino</th>
                                 <th class="text-center">Estado</th>
                                 <th style="width:110px" class="text-end">Acciones</th>
                             </tr>
@@ -64,6 +65,11 @@
                                             <i class="bi bi-dash-circle text-muted" title="No entra al efectivo del arqueo"></i>
                                         @endif
                                     </td>
+                                    <td class="small">
+                                        @if($m->affects_cash)<span class="text-muted">Cajón</span>
+                                        @elseif($m->account)<i class="bi bi-arrow-right"></i> {{ $m->account->name }}
+                                        @else<span class="text-muted">—</span>@endif
+                                    </td>
                                     <td class="text-center">
                                         <span class="badge {{ $m->active ? 'bg-success' : 'bg-secondary' }}">{{ $m->active ? 'Activo' : 'Inactivo' }}</span>
                                     </td>
@@ -86,6 +92,7 @@
         <p class="text-muted small mt-3 mb-0">
             <i class="bi bi-lightbulb"></i> <strong>Cuenta como efectivo</strong>: entra al conteo del cierre de caja. Las demás formas se muestran
             aparte con su monto, pero no se cuentan. El efectivo está siempre habilitado.
+            <strong>Cuenta destino</strong>: lo cobrado con esa forma se registra al momento en la cuenta elegida (p. ej. QR → BANCO).
         </p>
     @endif
 </div>

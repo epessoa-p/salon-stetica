@@ -16,7 +16,7 @@ class PaymentMethod extends Model
     use BelongsToCompany, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'name', 'code', 'icon', 'affects_cash',
+        'company_id', 'name', 'code', 'icon', 'affects_cash', 'financial_account_id',
         'is_default', 'active', 'sort_order', 'created_by',
     ];
 
@@ -52,6 +52,10 @@ class PaymentMethod extends Model
             if ($method->isSystem()) {
                 $method->active = true;
                 $method->affects_cash = true;
+            }
+            // Lo que cuenta como efectivo está en el cajón: no va a ninguna cuenta.
+            if ($method->affects_cash) {
+                $method->financial_account_id = null;
             }
         });
 
@@ -123,6 +127,36 @@ class PaymentMethod extends Model
 
         $query()->where('is_default', true)->update(['is_default' => false]);
         $query()->where('code', self::CASH_CODE)->update(['is_default' => true]);
+    }
+
+    /** Cuenta de Tesorería a la que va lo cobrado o pagado con esta forma. */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(FinancialAccount::class, 'financial_account_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * Cuenta destino activa de una forma (también si la forma está inactiva,
+     * para que la anulación de un cobro viejo vuelva a la misma cuenta).
+     */
+    public static function destinationFor(int $companyId, ?string $code): ?FinancialAccount
+    {
+        $accountId = static::withoutGlobalScopes()->where('company_id', $companyId)
+            ->where('code', $code ?: self::CASH_CODE)->where('affects_cash', false)
+            ->value('financial_account_id');
+
+        return $accountId
+            ? FinancialAccount::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)->find($accountId)
+            : null;
+    }
+
+    /** Nombre de la cuenta destino de cada forma: [code => nombre]. */
+    public static function destinationNames(int $companyId): array
+    {
+        return static::withoutGlobalScopes()->where('payment_methods.company_id', $companyId)->whereNotNull('payment_methods.financial_account_id')->whereNull('payment_methods.deleted_at')
+            ->join('financial_accounts as fa', 'fa.id', '=', 'payment_methods.financial_account_id')
+            ->whereNull('fa.deleted_at')->where('fa.active', true)
+            ->pluck('fa.name', 'payment_methods.code')->all();
     }
 
     public function company(): BelongsTo

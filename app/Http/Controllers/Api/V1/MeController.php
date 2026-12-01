@@ -20,7 +20,7 @@ class MeController extends ApiController
 
         return response()->json([
             'user'     => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'is_super_admin' => (bool) $user->is_super_admin],
-            'company'  => AuthController::companyCard($company) + ['currency_symbol' => $setting->currency_symbol],
+            'company'  => AuthController::companyCard($company) + ['currency_symbol' => $setting->currency_symbol, 'timezone' => $setting->timezoneName(), 'utc_offset_minutes' => now()->utcOffset()],
             'personal' => $personal ? ['id' => $personal->id, 'full_name' => $personal->full_name, 'cargo' => $personal->cargo?->name] : null,
             // Lo que la app puede mostrar: módulo en el plan + permiso (o lo propio).
             'abilities' => [

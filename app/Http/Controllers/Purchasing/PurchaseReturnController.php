@@ -174,7 +174,7 @@ class PurchaseReturnController extends Controller
         // El proveedor devolvió el dinero: entra como ingreso (en caja si se elige una abierta).
         if ($data['refund_method'] === 'cash' && $total > 0) {
             $accounts = app(AccountService::class);
-            [$sessionId, $accountId] = $accounts->sourceFromRequest(request(), (int) $order->company_id, false);
+            [$sessionId, $accountId] = $accounts->sourceFromRequest(request(), (int) $order->company_id);
 
             $movement = $accounts->receive((int) $order->company_id, $sessionId, $accountId, [
                 'amount'         => $total,

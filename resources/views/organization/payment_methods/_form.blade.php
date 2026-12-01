@@ -64,6 +64,27 @@
         <small class="text-muted">{{ $method->isSystem() ? 'El efectivo está siempre habilitado y siempre se cuenta.' : 'Entra al conteo del cierre de caja.' }}</small>
     </div>
 
+    @unless($method->isSystem())
+    <div class="col-md-6" id="pm-account-box">
+        <label class="form-label" for="pm-account">Cuenta destino</label>
+        <select name="financial_account_id" id="pm-account" class="form-select @error('financial_account_id') is-invalid @enderror">
+            <option value="">Ninguna: queda solo en la caja</option>
+            @foreach($accounts as $a)
+                <option value="{{ $a->id }}" @selected((string) old('financial_account_id', $method->financial_account_id) === (string) $a->id)>{{ $a->name }}</option>
+            @endforeach
+        </select>
+        <small class="text-muted">Lo cobrado con esta forma se registra al momento en esa cuenta de Tesorería (p. ej. QR → BANCO).</small>
+        @error('financial_account_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+    </div>
+    <script>
+        (function () {
+            var cash = document.getElementById('pm-cash'), box = document.getElementById('pm-account-box'), sel = document.getElementById('pm-account');
+            function sync() { box.style.display = cash.checked ? 'none' : ''; if (cash.checked) sel.value = ''; }
+            cash.addEventListener('change', sync); sync();
+        })();
+    </script>
+    @endunless
+
     <div class="col-md-6">
         <div class="form-check form-switch">
             <input class="form-check-input" type="checkbox" name="is_default" value="1" id="pm-default"

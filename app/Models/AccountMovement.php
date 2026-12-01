@@ -31,6 +31,8 @@ class AccountMovement extends Model
         'ingreso'          => 'Ingreso',
         'traspaso_entrada' => 'Transferencia',
         'traspaso_salida'  => 'Transferencia',
+        // Cobrado o pagado en caja con una forma que tiene esta cuenta como destino (p. ej. QR → BANCO).
+        'forma_pago'       => 'Desde caja',
     ];
 
     public function account(): BelongsTo
@@ -61,7 +63,7 @@ class AccountMovement extends Model
     /** Solo lo manual y las transferencias se anulan desde la cuenta; un gasto, desde su ficha. */
     public function canVoidHere(): bool
     {
-        return !$this->isVoided() && !in_array($this->type, ['gasto', 'ingreso'], true);
+        return !$this->isVoided() && !in_array($this->type, ['gasto', 'ingreso', 'forma_pago'], true);
     }
 
     public function signedAmount(): float
