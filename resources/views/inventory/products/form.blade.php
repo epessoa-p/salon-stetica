@@ -9,7 +9,7 @@
 
     @if($errors->any())<div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
 
-    <form action="{{ $action }}" method="POST">
+    <form action="{{ $action }}" method="POST" enctype="multipart/form-data">
         @csrf
         @if($method !== 'POST') @method($method) @endif
 
@@ -79,6 +79,7 @@
                     </div>
                     <div class="col-12">
                         <div class="form-check form-switch">
+                            <input type="hidden" name="active" value="0">
                             <input class="form-check-input" type="checkbox" name="active" value="1" {{ old('active', $product?->active ?? true) ? 'checked' : '' }}>
                             <label class="form-check-label">Producto activo</label>
                         </div>
@@ -86,6 +87,8 @@
                 </div>
             </div>
         </div>
+
+        @include('catalog._image_field', ['item' => $product, 'card' => true])
 
         <div class="d-flex gap-2">
             <button class="btn btn-primary px-4" type="submit"><i class="bi bi-save"></i> {{ $product ? 'Guardar cambios' : 'Crear producto' }}</button>

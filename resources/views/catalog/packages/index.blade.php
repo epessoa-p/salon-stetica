@@ -47,9 +47,12 @@
                         <div class="card border-0 shadow-sm h-100 {{ $package->active ? '' : 'opacity-75' }}">
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
-                                    <div>
-                                        <h6 class="fw-bold mb-0">{{ $package->name }}</h6>
-                                        <div class="small text-muted">{{ $package->validityLabel() }}</div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @include('catalog._thumb', ['item' => $package, 'icon' => 'bi-collection'])
+                                        <div>
+                                            <h6 class="fw-bold mb-0">{{ $package->name }}</h6>
+                                            <div class="small text-muted">{{ $package->validityLabel() }}</div>
+                                        </div>
                                     </div>
                                     <span class="badge {{ $package->active ? 'bg-success' : 'bg-secondary' }}">{{ $package->active ? 'A la venta' : 'Inactivo' }}</span>
                                 </div>

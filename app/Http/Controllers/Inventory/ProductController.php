@@ -45,6 +45,9 @@ class ProductController extends Controller
     {
         $companyId = $this->resolveCompanyId($request);
         $validated = $this->validateData($request);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
+        $validated['show_in_catalog'] = $request->boolean('show_in_catalog', true);
 
         if (!$companyId) {
             return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
@@ -59,12 +62,14 @@ class ProductController extends Controller
         // El stock inicial entra al almacén principal, con su movimiento en el kardex.
         $initial = (float) ($validated['current_stock'] ?? 0);
         $validated['current_stock'] = 0;
-        \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $initial, $companyId) {
+        $product = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $initial, $companyId) {
             $product = Product::create($validated);
             if ($initial > 0) {
                 app(\App\Services\StockService::class)->move($product->id, $initial, 'entrada', $companyId, 'STOCK INICIAL', 'Stock inicial del producto');
             }
+            return $product;
         });
+        $images->fromRequest($product, $request);
 
         return redirect()->route('products.index')->with('success', 'Producto creado exitosamente.');
     }
@@ -84,13 +89,17 @@ class ProductController extends Controller
         $this->authorizeProduct($product);
 
         $validated = $this->validateData($request);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
         $this->assertMetaBelongsToCompany($validated, $product->company_id);
         $validated['active'] = $request->boolean('active', true);
+        $validated['show_in_catalog'] = $request->boolean('show_in_catalog', true);
         unset($validated['company_id']);
         // El stock no se edita aquí; se ajusta desde Existencias/movimientos.
         unset($validated['current_stock']);
 
         $product->update($validated);
+        $images->fromRequest($product, $request);
 
         return redirect()->route('products.index')->with('success', 'Producto actualizado exitosamente.');
     }

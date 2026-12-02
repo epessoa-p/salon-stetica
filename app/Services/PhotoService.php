@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Client;
 use App\Models\ClientPhoto;
-use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -55,40 +54,12 @@ class PhotoService
     /** Abre la imagen y la endereza según su orientación EXIF (fotos de celular). */
     protected function load(UploadedFile $file)
     {
-        $data = file_get_contents($file->getRealPath());
-        $image = @imagecreatefromstring($data);
-        if (!$image) {
-            throw new DomainException('El archivo no es una imagen válida (usa JPG, PNG o WEBP).');
-        }
-
-        if (function_exists('exif_read_data') && in_array(strtolower($file->getClientOriginalExtension()), ['jpg', 'jpeg'], true)) {
-            $exif = @exif_read_data($file->getRealPath());
-            $image = match ((int) ($exif['Orientation'] ?? 1)) {
-                3       => imagerotate($image, 180, 0),
-                6       => imagerotate($image, -90, 0),
-                8       => imagerotate($image, 90, 0),
-                default => $image,
-            };
-        }
-
-        return $image;
+        return app(ImageService::class)->load($file);
     }
 
     /** JPEG con el lado mayor limitado a $max píxeles. */
     protected function jpeg($image, int $max): string
     {
-        [$w, $h] = [imagesx($image), imagesy($image)];
-        $scale = min(1, $max / max($w, $h));
-        [$nw, $nh] = [max(1, (int) round($w * $scale)), max(1, (int) round($h * $scale))];
-
-        $canvas = imagecreatetruecolor($nw, $nh);
-        imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255)); // fondo blanco para PNG con transparencia
-        imagecopyresampled($canvas, $image, 0, 0, 0, 0, $nw, $nh, $w, $h);
-
-        ob_start();
-        imagejpeg($canvas, null, 82);
-        imagedestroy($canvas);
-
-        return ob_get_clean();
+        return app(ImageService::class)->jpeg($image, $max);
     }
 }

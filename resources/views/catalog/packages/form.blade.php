@@ -21,7 +21,7 @@
         <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     @endif
 
-    <form action="{{ $package->exists ? route('packages.update', $package) : route('packages.store') }}" method="POST" id="pkg-form">
+    <form action="{{ $package->exists ? route('packages.update', $package) : route('packages.store') }}" method="POST" id="pkg-form" enctype="multipart/form-data">
         @csrf
         @if($package->exists) @method('PUT') @endif
 
@@ -91,6 +91,8 @@
                         <table class="table table-sm small mb-0"><tbody id="pv-unit"></tbody></table>
                         <p class="small text-muted mt-2 mb-0">Al usarla, la línea se cobra en 0 y el profesional comisiona sobre este valor.</p>
 
+                        <hr>
+                        @include('catalog._image_field', ['item' => $package->exists ? $package : null, 'card' => false])
                         <hr>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" name="active" value="1" id="f-active" @checked(old('active', $package->active))>

@@ -50,3 +50,9 @@ Route::prefix('admin/packages')->name('packages.')->middleware('check-permission
     Route::put('/{package}', [ServicePackageController::class, 'update'])->name('update')->middleware('check-permission:packages.edit');
     Route::delete('/{package}', [ServicePackageController::class, 'destroy'])->name('destroy')->middleware('check-permission:packages.delete');
 });
+
+// Catálogo en línea: publicar, enlace, QR y PDF (cambiarlo exige settings.edit, se revisa en el controlador)
+Route::prefix('admin/catalog-online')->name('catalog-settings.')->middleware('check-permission:services.view')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Catalog\CatalogSettingsController::class, 'index'])->name('index');
+    Route::put('/', [\App\Http\Controllers\Catalog\CatalogSettingsController::class, 'update'])->name('update');
+});

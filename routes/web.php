@@ -10,6 +10,9 @@ use Illuminate\Support\Facades\Route;
 | la estructura de middlewares y se cargan los archivos de cada módulo.
 */
 
+// Páginas públicas (catálogo de cada salón): sin sesión ni guard de invitado.
+require __DIR__.'/web/public.php';
+
 // Invitados
 Route::middleware('guest')->group(function () {
     require __DIR__.'/web/guest.php';

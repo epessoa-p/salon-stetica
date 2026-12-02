@@ -26,6 +26,7 @@ class CompanySetting extends Model
         'appointment_slot_minutes', 'attendance_tolerance_minutes', 'require_cash_session',
         'cash_close_mode', 'cash_denominations',
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
+        'catalog_enabled', 'catalog_slug', 'catalog_whatsapp', 'catalog_message',
     ];
 
     protected $casts = [
@@ -39,6 +40,7 @@ class CompanySetting extends Model
         'appointment_slot_minutes' => 'integer',
         'attendance_tolerance_minutes' => 'integer',
         'loyalty_enabled'          => 'boolean',
+        'catalog_enabled'          => 'boolean',
         'loyalty_amount_per_point' => 'decimal:2',
         'loyalty_point_value'      => 'decimal:4',
         'loyalty_min_redeem'       => 'integer',
@@ -286,6 +288,52 @@ class CompanySetting extends Model
 
     /** Caché por request para no consultar en cada vista. */
     protected static array $cache = [];
+
+    /** Palabras que no pueden usarse como enlace del catálogo. */
+    public const RESERVED_SLUGS = ["admin", "api", "login", "logout", "catalogo", "storage", "dashboard", "glamora", "public", "assets"];
+
+    /** Enlace público del catálogo, o null si no tiene uno. */
+    public function catalogUrl(): ?string
+    {
+        return $this->catalog_slug ? route("public-catalog.show", $this->catalog_slug) : null;
+    }
+
+    /** ¿El catálogo está publicado y tiene enlace? */
+    public function catalogPublished(): bool
+    {
+        return $this->catalog_enabled && $this->catalog_slug;
+    }
+
+    /** Número para «Consultar por WhatsApp» (solo dígitos), o null. */
+    public function catalogWhatsappNumber(): ?string
+    {
+        $raw = $this->catalog_whatsapp ?: $this->company?->phone;
+        $digits = preg_replace("/\D+/", "", (string) $raw);
+        if ($digits === "") {
+            return null;
+        }
+        // Número local de Bolivia (8 dígitos que empiezan en 6 o 7): agrega el código de país.
+        if (strlen($digits) === 8 && in_array($digits[0], ["6", "7"], true) && ($this->country ?: "BO") === "BO") {
+            $digits = "591" . $digits;
+        }
+        return $digits;
+    }
+
+    /** Enlace sugerido a partir del nombre de la empresa, libre y no reservado. */
+    public static function suggestCatalogSlug(Company $company): string
+    {
+        $base = \Illuminate\Support\Str::slug($company->name) ?: "salon";
+        $base = substr($base, 0, 70);
+        if (in_array($base, self::RESERVED_SLUGS, true)) {
+            $base .= "-salon";
+        }
+        $slug = $base;
+        $i = 2;
+        while (static::where("catalog_slug", $slug)->where("company_id", "!=", $company->id)->exists()) {
+            $slug = $base . "-" . $i++;
+        }
+        return $slug;
+    }
 
     public function company(): BelongsTo
     {

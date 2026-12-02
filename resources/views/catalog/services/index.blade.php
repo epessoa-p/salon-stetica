@@ -45,8 +45,13 @@
                         @forelse($services as $service)
                             <tr>
                                 <td class="ps-3">
-                                    <div class="fw-semibold">{{ $service->name }}</div>
-                                    <small class="text-muted">{{ \Illuminate\Support\Str::limit($service->description, 40) ?: '—' }}</small>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @include('catalog._thumb', ['item' => $service, 'icon' => 'bi-scissors'])
+                                        <div>
+                                            <div class="fw-semibold">{{ $service->name }}</div>
+                                            <small class="text-muted">{{ \Illuminate\Support\Str::limit($service->description, 40) ?: '—' }}</small>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>{{ $service->category?->name ?? '—' }}</td>
                                 <td class="text-end fw-semibold">{{ number_format($service->price, 2) }}</td>

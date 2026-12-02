@@ -87,6 +87,10 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::get('services', [CatalogController::class, 'services'])->name('services');
             Route::post('services', [CatalogController::class, 'store'])->name('services.store');
             Route::put('services/{service}', [CatalogController::class, 'update'])->name('services.update');
+            Route::post('services/{service}/image', [CatalogController::class, 'storeImage'])->name('services.image');
+            Route::delete('services/{service}/image', [CatalogController::class, 'destroyImage'])->name('services.image.destroy');
+            Route::get('catalog-settings', [CatalogController::class, 'catalogSettings'])->name('catalog-settings');
+            Route::put('catalog-settings', [CatalogController::class, 'updateCatalogSettings'])->name('catalog-settings.update');
             Route::post('service-categories', [CatalogController::class, 'storeCategory'])->name('service-categories.store');
 
             // Reportes (los mismos de la web)

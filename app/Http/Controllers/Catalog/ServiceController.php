@@ -46,6 +46,9 @@ class ServiceController extends Controller
     {
         $companyId = $this->resolveCompanyId($request);
         $validated = $this->validateData($request);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
+        $validated['show_in_catalog'] = $request->boolean('show_in_catalog', true);
 
         if (!$companyId) {
             return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
@@ -63,7 +66,8 @@ class ServiceController extends Controller
         $validated['created_by'] = auth()->id();
         $validated['active'] = $request->boolean('active', true);
 
-        Service::create($validated);
+        $service = Service::create($validated);
+        $images->fromRequest($service, $request);
 
         return redirect()->route('services.index')->with('success', 'Servicio creado exitosamente.');
     }
@@ -84,7 +88,10 @@ class ServiceController extends Controller
         $this->authorizeService($service);
 
         $validated = $this->validateData($request);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
         $validated['active'] = $request->boolean('active', true);
+        $validated['show_in_catalog'] = $request->boolean('show_in_catalog', true);
         unset($validated['company_id']);
 
         if (!empty($validated['service_category_id'])) {
@@ -95,6 +102,7 @@ class ServiceController extends Controller
         }
 
         $service->update($validated);
+        $images->fromRequest($service, $request);
 
         return redirect()->route('services.index')->with('success', 'Servicio actualizado exitosamente.');
     }

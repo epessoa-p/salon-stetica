@@ -48,7 +48,10 @@
                         <div class="card border-0 shadow-sm h-100 {{ $combo->active ? '' : 'opacity-75' }}">
                             <div class="card-body d-flex flex-column">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
-                                    <h6 class="fw-bold mb-0">{{ $combo->name }}</h6>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @include('catalog._thumb', ['item' => $combo, 'icon' => 'bi-gift'])
+                                        <h6 class="fw-bold mb-0">{{ $combo->name }}</h6>
+                                    </div>
                                     <span class="badge {{ $combo->active ? 'bg-success' : 'bg-secondary' }}">{{ $combo->active ? 'A la venta' : 'Inactivo' }}</span>
                                 </div>
 

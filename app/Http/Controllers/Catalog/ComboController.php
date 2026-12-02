@@ -50,11 +50,15 @@ class ComboController extends Controller
         $companyId = $this->companyId();
         abort_unless($companyId, 403);
         $data = $this->validateCombo($request, $companyId);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
 
-        DB::transaction(function () use ($data, $companyId) {
+        $combo = DB::transaction(function () use ($data, $companyId) {
             $combo = Combo::create($data['combo'] + ['company_id' => $companyId, 'created_by' => auth()->id()]);
             $combo->items()->createMany($data['items']);
+            return $combo;
         });
+        $images->fromRequest($combo, $request);
 
         return redirect()->route('combos.index')->with('success', 'Combo creado. Ya se puede vender desde el punto de venta.');
     }
@@ -70,12 +74,15 @@ class ComboController extends Controller
     {
         $this->authorizeCombo($combo);
         $data = $this->validateCombo($request, $combo->company_id);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
 
         DB::transaction(function () use ($combo, $data) {
             $combo->update($data['combo']);
             $combo->items()->delete();
             $combo->items()->createMany($data['items']);
         });
+        $images->fromRequest($combo, $request);
 
         return redirect()->route('combos.index')->with('success', 'Combo actualizado. Las ventas ya hechas no cambian.');
     }
@@ -139,6 +146,7 @@ class ComboController extends Controller
                 'price'       => $v['price'],
                 'sort_order'  => (int) ($v['sort_order'] ?? 0),
                 'active'      => $request->boolean('active'),
+                'show_in_catalog' => $request->boolean('show_in_catalog', true),
             ],
             'items' => $items->all(),
         ];

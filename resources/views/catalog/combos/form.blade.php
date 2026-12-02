@@ -23,7 +23,7 @@
         <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
     @endif
 
-    <form action="{{ $combo->exists ? route('combos.update', $combo) : route('combos.store') }}" method="POST" id="combo-form">
+    <form action="{{ $combo->exists ? route('combos.update', $combo) : route('combos.store') }}" method="POST" id="combo-form" enctype="multipart/form-data">
         @csrf
         @if($combo->exists) @method('PUT') @endif
 
@@ -75,6 +75,8 @@
                         <table class="table table-sm small mb-0"><tbody id="pv-split"></tbody></table>
                         <p class="small text-muted mt-2 mb-0">El precio se reparte según el precio de lista de cada componente. Es la base de la comisión de cada profesional.</p>
 
+                        <hr>
+                        @include('catalog._image_field', ['item' => $combo->exists ? $combo : null, 'card' => false])
                         <hr>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" name="active" value="1" id="f-active" @checked(old('active', $combo->active))>

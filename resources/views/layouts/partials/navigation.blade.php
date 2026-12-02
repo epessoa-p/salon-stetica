@@ -35,6 +35,8 @@
                 ['label' => 'Servicios',        'icon' => 'bi-scissors',   'built' => true, 'route' => 'services.index',           'pattern' => 'services.*'],
                 ['label' => 'Categorías',       'icon' => 'bi-tags',       'built' => true, 'route' => 'service-categories.index', 'pattern' => 'service-categories.*'],
                 ['label' => 'Combos y Paquetes','icon' => 'bi-collection', 'built' => true, 'route' => 'combos.index', 'pattern' => ['combos.*', 'packages.*']],
+                ['label' => 'Catálogo en línea','icon' => 'bi-qr-code', 'built' => true, 'route' => 'catalog-settings.index', 'pattern' => 'catalog-settings.*',
+                 'visible' => $u->is_super_admin || ($co && $u->hasPermissionInCompany('services.view', $co))],
             ],
         ],
         [

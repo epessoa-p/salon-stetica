@@ -44,8 +44,13 @@
                         @forelse($products as $product)
                             <tr>
                                 <td class="ps-3">
-                                    <div class="fw-semibold">{{ $product->name }}</div>
-                                    <small class="text-muted">SKU: {{ $product->sku }}</small>
+                                    <div class="d-flex align-items-center gap-2">
+                                        @include('catalog._thumb', ['item' => $product, 'icon' => 'bi-box-seam'])
+                                        <div>
+                                            <div class="fw-semibold">{{ $product->name }}</div>
+                                            <small class="text-muted">SKU: {{ $product->sku }}</small>
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>{{ $product->category?->name ?? '—' }}</td>
                                 <td>{{ $product->brand?->name ?? '—' }}</td>

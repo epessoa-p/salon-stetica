@@ -89,11 +89,15 @@ class ServicePackageController extends Controller
         $companyId = $this->companyId();
         abort_unless($companyId, 403);
         $data = $this->validatePackage($request, $companyId);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
 
-        DB::transaction(function () use ($data, $companyId) {
+        $package = DB::transaction(function () use ($data, $companyId) {
             $package = ServicePackage::create($data['package'] + ['company_id' => $companyId, 'created_by' => auth()->id()]);
             $package->items()->createMany($data['items']);
+            return $package;
         });
+        $images->fromRequest($package, $request);
 
         return redirect()->route('packages.index')->with('success', 'Paquete creado. Ya se puede vender desde el punto de venta.');
     }
@@ -109,12 +113,15 @@ class ServicePackageController extends Controller
     {
         $this->authorizePackage($package);
         $data = $this->validatePackage($request, $package->company_id);
+        $images = app(\App\Services\CatalogImageService::class);
+        $images->validateRequest($request);
 
         DB::transaction(function () use ($package, $data) {
             $package->update($data['package']);
             $package->items()->delete();
             $package->items()->createMany($data['items']);
         });
+        $images->fromRequest($package, $request);
 
         return redirect()->route('packages.index')->with('success', 'Paquete actualizado. Los ya vendidos conservan sus condiciones.');
     }
@@ -160,6 +167,7 @@ class ServicePackageController extends Controller
                 'validity_days' => $request->boolean('no_expiry') ? null : ($v['validity_days'] ?? null),
                 'sort_order'    => (int) ($v['sort_order'] ?? 0),
                 'active'        => $request->boolean('active'),
+                'show_in_catalog' => $request->boolean('show_in_catalog', true),
             ],
             'items' => $items->all(),
         ];
