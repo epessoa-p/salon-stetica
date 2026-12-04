@@ -4,11 +4,14 @@
 
 @section('page')
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
         <h1><i class="bi bi-building"></i> Empresas</h1>
-        <a href="{{ route('companies.create') }}" class="btn btn-primary">
-            <i class="bi bi-plus-circle"></i> Nueva Empresa
-        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            @include('system.companies.partials.requirements')
+            <a href="{{ route('companies.create') }}" class="btn btn-primary">
+                <i class="bi bi-plus-circle"></i> Nueva Empresa
+            </a>
+        </div>
     </div>
 
     <div class="card">

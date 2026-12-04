@@ -12,6 +12,14 @@ class StoreCompanyRequest extends FormRequest
         return auth()->user()->is_super_admin;
     }
 
+    /** Códigos de moneda en mayúsculas antes de validar («usdt» → «USDT»). */
+    protected function prepareForValidation(): void
+    {
+        if (is_array($this->input('extra_currencies'))) {
+            $this->merge(['extra_currencies' => array_map(fn ($c) => strtoupper(trim((string) $c)), $this->input('extra_currencies'))]);
+        }
+    }
+
     public function rules(): array
     {
         // En edición se ignora la propia empresa para no marcar el RUC como repetido.
@@ -24,13 +32,20 @@ class StoreCompanyRequest extends FormRequest
             'admin_name'     => ['required', 'string', 'max:120'],
             'admin_email'    => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'admin_password' => ['nullable', 'string', 'min:8', 'max:100'],
-            'currency'       => ['required', Rule::in(array_keys(\App\Models\CompanySetting::CURRENCIES))],
-            'currency_symbol' => ['nullable', 'string', 'max:10'],
-            'country'        => ['nullable', Rule::in(array_keys(\App\Models\CompanySetting::COUNTRIES))],
-            'timezone'       => ['required', Rule::in(array_keys(\App\Models\CompanySetting::timezoneOptions()))],
         ];
 
-        return $onCreate + [
+        // País, zona horaria y moneda: al crear y al editar (solo el super admin los cambia).
+        $region = [
+            'currency'        => ['required', Rule::in(array_keys(\App\Models\CompanySetting::CURRENCIES))],
+            'currency_symbol' => ['nullable', 'string', 'max:10'],
+            'country'         => ['nullable', Rule::in(array_keys(\App\Models\CompanySetting::COUNTRIES))],
+            'timezone'        => ['required', Rule::in(array_keys(\App\Models\CompanySetting::timezoneOptions()))],
+            // Monedas en que también cobra (multimoneda).
+            'extra_currencies'   => ['nullable', 'array'],
+            'extra_currencies.*' => [Rule::in(array_keys(\App\Models\CompanySetting::allCurrencies()))],
+        ];
+
+        return $onCreate + $region + [
             'name' => 'required|string|max:255',
             'ruc' => [
                 'nullable', 'string', 'max:20',

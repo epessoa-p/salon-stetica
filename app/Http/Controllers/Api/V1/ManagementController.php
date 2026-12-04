@@ -58,7 +58,9 @@ class ManagementController extends ApiController
         $company = $this->company();
         $today = today();
         $monthStart = $today->copy()->startOfMonth();
-        $data = ['date' => $today->toDateString(), 'currency' => CompanySetting::current($company->id)->currency_symbol, 'sections' => $show];
+        $data = ['date' => $today->toDateString(), 'currency' => CompanySetting::current($company->id)->currency_symbol, 'sections' => $show,
+            // Multimoneda: monedas sin tipo de cambio de hoy (aviso del día).
+            'fx_missing' => app(\App\Services\ExchangeRates::class)->missing($company->id)];
 
         if ($show['sales']) {
             $todaySales = Sale::where('company_id', $company->id)->where('status', 'completada')->whereDate('sale_date', $today);

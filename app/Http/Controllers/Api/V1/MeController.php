@@ -20,7 +20,9 @@ class MeController extends ApiController
 
         return response()->json([
             'user'     => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'is_super_admin' => (bool) $user->is_super_admin],
-            'company'  => AuthController::companyCard($company) + ['currency_symbol' => $setting->currency_symbol, 'timezone' => $setting->timezoneName(), 'utc_offset_minutes' => now()->utcOffset()],
+            'company'  => AuthController::companyCard($company) + ['currency_symbol' => $setting->currency_symbol, 'timezone' => $setting->timezoneName(), 'utc_offset_minutes' => now()->utcOffset(),
+                // Multimoneda: moneda base y las que también acepta ([] = solo la base).
+                'currency' => strtoupper((string) $setting->currency), 'extra_currencies' => $setting->extraCurrencies()],
             'personal' => $personal ? ['id' => $personal->id, 'full_name' => $personal->full_name, 'cargo' => $personal->cargo?->name] : null,
             // Lo que la app puede mostrar: módulo en el plan + permiso (o lo propio).
             'abilities' => [
@@ -71,6 +73,7 @@ class MeController extends ApiController
                 'payment_methods_create' => $this->can('payment-methods.create'),
                 'payment_methods_edit'   => $this->can('payment-methods.edit'),
                 'settings_edit'          => $this->can('settings.edit'),
+                'exchange_rates'         => $setting->isMultiCurrency() && $this->can('exchange_rates.edit'),
                 'reports'         => $this->can('reports.view') && (bool) app(\App\Http\Controllers\Reports\ReportController::class)->availableFor(auth()->user(), $company),
             ],
         ]);

@@ -49,7 +49,7 @@
                                     </div>
                                     @unless($a->active)<span class="badge bg-secondary">Inactiva</span>@endunless
                                 </div>
-                                <div class="fs-4 fw-bold mt-2">{{ $setting->money((float) $a->saldo) }}</div>
+                                <div class="fs-4 fw-bold mt-2">{{ $a->currency ? $setting->symbolFor($a->currency) . " " . number_format((float) $a->saldo, 2) : $setting->money((float) $a->saldo) }}</div>
                                 <div class="small text-muted">
                                     @if($last)
                                         Último: {{ $last->concept }} · {{ $last->movement_date->format('d/m/Y') }}

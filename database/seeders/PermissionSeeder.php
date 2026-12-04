@@ -51,6 +51,9 @@ class PermissionSeeder extends Seeder
             ['name' => 'Crear Cajas', 'slug' => 'cajas.create', 'module' => 'cajas'],
             ['name' => 'Editar Cajas', 'slug' => 'cajas.edit', 'module' => 'cajas'],
             ['name' => 'Eliminar Cajas', 'slug' => 'cajas.delete', 'module' => 'cajas'],
+
+            // Tipo de cambio (multimoneda)
+            ['name' => 'Cargar Tipo de cambio', 'slug' => 'exchange_rates.edit', 'module' => 'exchange_rates'],
         ];
 
         foreach ($permissions as $permission) {

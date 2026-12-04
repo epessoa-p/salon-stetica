@@ -16,7 +16,7 @@ class PaymentMethod extends Model
     use BelongsToCompany, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'name', 'code', 'icon', 'affects_cash', 'financial_account_id',
+        'company_id', 'name', 'code', 'icon', 'affects_cash', 'financial_account_id', 'currency',
         'is_default', 'active', 'sort_order', 'created_by',
     ];
 
@@ -52,6 +52,14 @@ class PaymentMethod extends Model
             if ($method->isSystem()) {
                 $method->active = true;
                 $method->affects_cash = true;
+                $method->currency = null; // el Efectivo es siempre de la moneda base
+            }
+            // Moneda: null = la base. Una vez usada queda fija, para no mezclar el historial.
+            if ($method->company_id) {
+                $method->currency = CompanySetting::normalizeCurrency((int) $method->company_id, $method->currency);
+            }
+            if ($method->exists && $method->isDirty('currency') && $method->hasMovements()) {
+                $method->currency = $method->getOriginal('currency');
             }
             // Lo que cuenta como efectivo está en el cajón: no va a ninguna cuenta.
             if ($method->affects_cash) {
@@ -64,6 +72,47 @@ class PaymentMethod extends Model
                 throw new DomainException('El efectivo no se puede eliminar: está siempre habilitado.');
             }
         });
+    }
+
+    /** ¿Ya se cobró o pagó con esta forma? (entonces su moneda no cambia). */
+    public function hasMovements(): bool
+    {
+        $code = $this->getOriginal('code') ?: $this->code;
+
+        return \Illuminate\Support\Facades\DB::table('cash_movements')->where('company_id', $this->company_id)->where('payment_method', $code)->exists()
+            || \Illuminate\Support\Facades\DB::table('sales')->where('company_id', $this->company_id)->where('payment_method', $code)->exists();
+    }
+
+    /** Moneda de una forma de pago (null = la base), aunque esté inactiva. */
+    public static function currencyOf(int $companyId, ?string $code): ?string
+    {
+        return static::currencies($companyId)[$code ?: self::CASH_CODE] ?? null;
+    }
+
+    /** [code => moneda] de las formas en otra moneda (las de la base no aparecen). */
+    public static function currencies(int $companyId): array
+    {
+        return static::withoutGlobalScopes()->where('company_id', $companyId)->whereNotNull('currency')
+            ->pluck('currency', 'code')->all();
+    }
+
+    /**
+     * Formas activas con su moneda: [code => ['name' => …, 'currency' => código|null]].
+     * Para el cobro en varias monedas.
+     */
+    public static function optionsWithCurrency(?int $companyId = null): array
+    {
+        $companyId = $companyId ?? app(Tenancy::class)->id();
+        if (!$companyId) {
+            return array_map(fn ($name) => ['name' => $name, 'currency' => null], self::fallbackOptions());
+        }
+
+        $rows = static::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)
+            ->orderBy('sort_order')->orderBy('name')->get(['code', 'name', 'currency']);
+
+        return $rows->isEmpty()
+            ? array_map(fn ($name) => ['name' => $name, 'currency' => null], self::fallbackOptions())
+            : $rows->mapWithKeys(fn ($m) => [$m->code => ['name' => $m->name, 'currency' => $m->currency]])->all();
     }
 
     public function isSystem(): bool
@@ -194,6 +243,7 @@ class PaymentMethod extends Model
         $options = static::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('active', true)
+            ->whereNull('currency') // las de otra moneda se cobran con optionsWithCurrency()
             ->orderBy('sort_order')
             ->orderBy('name')
             ->pluck('name', 'code')

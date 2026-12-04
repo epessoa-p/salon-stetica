@@ -31,7 +31,8 @@ class FinancialAccountController extends Controller
         return view('finance.accounts.index', [
             'noCompany' => false,
             'accounts'  => $list,
-            'total'     => (float) $list->where('active', true)->sum('saldo'),
+            // Solo las cuentas en la moneda base: las de otra moneda tienen su propio saldo.
+            'total'     => (float) $list->where('active', true)->whereNull('currency')->sum('saldo'),
             'lastMoves' => AccountMovement::where('company_id', $companyId)->whereNull('voided_at')
                 ->orderByDesc('movement_date')->orderByDesc('id')->get()->unique('financial_account_id')->keyBy('financial_account_id'),
             'setting'   => CompanySetting::current($companyId),

@@ -23,6 +23,8 @@ class SettingController extends Controller
             'currencies' => CompanySetting::CURRENCIES,
             'countries'  => CompanySetting::COUNTRIES,
             'timezones'  => CompanySetting::timezoneOptions(),
+            // País, moneda y zona horaria: el salón los ve, solo el super admin los cambia.
+            'regionLocked' => !$user->is_super_admin,
         ]);
     }
 
@@ -34,11 +36,17 @@ class SettingController extends Controller
             return back()->withInput()->withErrors(['error' => 'Selecciona una empresa para guardar sus preferencias.']);
         }
 
-        $validated = $request->validate([
+        // Cambiar la moneda o la zona horaria con datos cargados perjudica al salón
+        // (lo vendido se lee en otra moneda; "hoy" y la caja se corren): solo el super admin.
+        $regionLocked = !auth()->user()->is_super_admin;
+        $current = CompanySetting::firstOrNew(['company_id' => $company->id]);
+
+        $validated = $request->validate(($regionLocked ? [] : [
             'currency'                 => ['required', 'string', 'max:10'],
             'currency_symbol'          => ['required', 'string', 'max:10'],
             'country'                  => ['nullable', 'in:' . implode(',', array_keys(CompanySetting::COUNTRIES))],
             'timezone'                 => ['required', 'in:' . implode(',', array_keys(CompanySetting::timezoneOptions()))],
+        ]) + [
             'tax_rate'                 => ['required', 'numeric', 'min:0', 'max:100'],
             'tax_label'                => ['required', 'string', 'max:30'],
             'invoice_business_name'    => ['nullable', 'string', 'max:255'],
@@ -62,8 +70,8 @@ class SettingController extends Controller
         ]);
         $validated['cash_denominations'] = CompanySetting::denominationsToStore(
             CompanySetting::parseDenominations($validated['bills'] ?? '', $validated['coins'] ?? ''),
-            $validated['currency'],
-            CompanySetting::where('company_id', $company->id)->value('currency'),
+            $validated['currency'] ?? $current->currency,
+            $current->currency,
         );
         unset($validated['bills'], $validated['coins']);
 

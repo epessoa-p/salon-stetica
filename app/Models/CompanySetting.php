@@ -27,6 +27,7 @@ class CompanySetting extends Model
         'cash_close_mode', 'cash_denominations',
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
         'catalog_enabled', 'catalog_slug', 'catalog_whatsapp', 'catalog_message',
+        'extra_currencies', 'commission_in_payment_currency',
     ];
 
     protected $casts = [
@@ -41,6 +42,8 @@ class CompanySetting extends Model
         'attendance_tolerance_minutes' => 'integer',
         'loyalty_enabled'          => 'boolean',
         'catalog_enabled'          => 'boolean',
+        'extra_currencies'         => 'array',
+        'commission_in_payment_currency' => 'boolean',
         'loyalty_amount_per_point' => 'decimal:2',
         'loyalty_point_value'      => 'decimal:4',
         'loyalty_min_redeem'       => 'integer',
@@ -285,6 +288,80 @@ class CompanySetting extends Model
         'PYG' => ['Guaraní paraguayo', '₲'],
         'UYU' => ['Peso uruguayo', '$U'],
     ];
+
+    /**
+     * Monedas que se aceptan para cobrar pero no pueden ser la moneda base
+     * del salón (no tienen billetes para el cierre de caja), p. ej. cripto.
+     */
+    public const PAYMENT_ONLY_CURRENCIES = [
+        'USDT' => ['Tether (USDT)', 'USDT'],
+    ];
+
+    /** Todas las monedas conocidas: las que pueden ser base y las solo de cobro. */
+    public static function allCurrencies(): array
+    {
+        return self::CURRENCIES + self::PAYMENT_ONLY_CURRENCIES;
+    }
+
+    /** Nombre de una moneda («Dólar estadounidense»), o el código si no se conoce. */
+    public static function currencyName(?string $code): string
+    {
+        return self::allCurrencies()[strtoupper((string) $code)][0] ?? (string) $code;
+    }
+
+    /** Monedas adicionales que acepta el salón (sin la base), en orden y sin repetir. */
+    public function extraCurrencies(): array
+    {
+        $all = self::allCurrencies();
+        $codes = array_map(fn ($c) => strtoupper(trim((string) $c)), (array) ($this->extra_currencies ?? []));
+
+        return array_values(array_unique(array_filter($codes, fn ($c) => isset($all[$c]) && $c !== strtoupper((string) $this->currency))));
+    }
+
+    /** ¿El salón cobra en más de una moneda? */
+    public function isMultiCurrency(): bool
+    {
+        return $this->extraCurrencies() !== [];
+    }
+
+    /** La moneda base y las adicionales: [código => nombre]. */
+    public function acceptedCurrencies(): array
+    {
+        $base = strtoupper((string) ($this->currency ?: 'BOB'));
+        $list = [$base => self::currencyName($base)];
+        foreach ($this->extraCurrencies() as $code) {
+            $list[$code] = self::currencyName($code);
+        }
+
+        return $list;
+    }
+
+    /**
+     * Moneda a guardar en una forma de pago, cuenta o movimiento: null si es
+     * la base (o vacía), el código en mayúsculas si es otra.
+     */
+    public static function normalizeCurrency(int $companyId, ?string $code): ?string
+    {
+        $code = strtoupper(trim((string) $code));
+
+        return $code === '' || static::current($companyId)->isBaseCurrency($code) ? null : $code;
+    }
+
+    /** ¿Ese código es la moneda base? (null también: lo antiguo está en la base). */
+    public function isBaseCurrency(?string $code): bool
+    {
+        return $code === null || $code === '' || strtoupper($code) === strtoupper((string) $this->currency);
+    }
+
+    /** Símbolo para mostrar montos de esa moneda: el configurado para la base, el de la lista para las demás. */
+    public function symbolFor(?string $code): string
+    {
+        if ($this->isBaseCurrency($code)) {
+            return (string) ($this->currency_symbol ?: $this->currency);
+        }
+
+        return self::allCurrencies()[strtoupper($code)][1] ?? strtoupper($code);
+    }
 
     /** Caché por request para no consultar en cada vista. */
     protected static array $cache = [];

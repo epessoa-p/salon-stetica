@@ -35,7 +35,7 @@ class PaymentMethodController extends Controller
             'companies' => $this->companiesForUser(),
             'icons'     => PaymentMethod::iconOptions(),
             'accounts'  => $this->accountsFor($this->companyId()),
-        ]);
+        ] + $this->currencyData($this->companyId()));
     }
 
     public function store(Request $request)
@@ -57,6 +57,7 @@ class PaymentMethodController extends Controller
                     'icon'         => $validated['icon'] ?? null,
                     'affects_cash' => $request->boolean('affects_cash'),
                     'financial_account_id' => $validated['financial_account_id'] ?? null,
+                    'currency'     => $validated['currency'] ?? null,
                     'is_default'   => $request->boolean('is_default'),
                     'active'       => $request->boolean('active', true),
                     'sort_order'   => (int) ($validated['sort_order'] ?? 0),
@@ -83,7 +84,7 @@ class PaymentMethodController extends Controller
             'companies' => $this->companiesForUser(),
             'icons'     => PaymentMethod::iconOptions(),
             'accounts'  => $this->accountsFor($paymentMethod->company_id),
-        ]);
+        ] + $this->currencyData($paymentMethod->company_id, $paymentMethod));
     }
 
     public function update(Request $request, PaymentMethod $paymentMethod)
@@ -100,6 +101,7 @@ class PaymentMethodController extends Controller
                     'icon'         => $validated['icon'] ?? null,
                     'affects_cash' => $request->boolean('affects_cash'),
                     'financial_account_id' => $validated['financial_account_id'] ?? null,
+                    'currency'     => $validated['currency'] ?? null,
                     'is_default'   => $request->boolean('is_default'),
                     'active'       => $request->boolean('active', true),
                     'sort_order'   => (int) ($validated['sort_order'] ?? 0),
@@ -154,8 +156,10 @@ class PaymentMethodController extends Controller
     protected function validateData(Request $request, ?int $companyId, ?int $ignoreId = null): array
     {
         $request->merge(['code' => Str::slug((string) ($request->input('code') ?: $request->input('name')), '_')]);
+        $accepted = $companyId ? array_keys(\App\Models\CompanySetting::current($companyId)->acceptedCurrencies()) : [];
 
-        return $request->validate([
+        $data = $request->validate([
+            'currency'     => ['nullable', Rule::in($accepted)],
             'company_id'   => ['nullable', 'exists:companies,id'],
             'name'         => ['required', 'string', 'max:80'],
             'code'         => [
@@ -173,14 +177,37 @@ class PaymentMethodController extends Controller
         ], [
             'financial_account_id.exists' => 'Elige una cuenta de la empresa.',
             'code.unique' => 'Ya existe una forma de pago con ese código en la empresa.',
+            'currency.in' => 'Elige una moneda que acepte el salón.',
         ]);
+
+        // La cuenta destino debe ser de la misma moneda que la forma de pago.
+        if ($companyId && !empty($data['financial_account_id']) && !$request->boolean('affects_cash')) {
+            $accountCurrency = FinancialAccount::withoutGlobalScopes()->whereKey($data['financial_account_id'])->value('currency');
+            if (\App\Models\CompanySetting::normalizeCurrency($companyId, $accountCurrency) !== \App\Models\CompanySetting::normalizeCurrency($companyId, $data['currency'] ?? null)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['financial_account_id' => 'La cuenta destino debe ser de la misma moneda que la forma de pago.']);
+            }
+        }
+
+        return $data;
+    }
+
+    /** Monedas que puede elegir la forma de pago y si la suya ya quedó fija. */
+    protected function currencyData(?int $companyId, ?PaymentMethod $method = null): array
+    {
+        $setting = $companyId ? \App\Models\CompanySetting::current($companyId) : new \App\Models\CompanySetting(['currency' => 'BOB']);
+
+        return [
+            'currencies'     => $setting->acceptedCurrencies(),
+            'baseCurrency'   => strtoupper((string) ($setting->currency ?: 'BOB')),
+            'currencyLocked' => (bool) ($method?->exists && $method->hasMovements()),
+        ];
     }
 
     /** Cuentas de Tesorería que pueden ser destino de una forma de pago. */
     protected function accountsFor(?int $companyId)
     {
         return $companyId
-            ? FinancialAccount::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name', 'type'])
+            ? FinancialAccount::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name', 'type', 'currency'])
             : collect();
     }
 

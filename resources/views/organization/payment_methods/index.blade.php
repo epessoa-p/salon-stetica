@@ -55,6 +55,7 @@
                                         <span class="fw-semibold">{{ $m->name }}</span>
                                         @if($m->is_default)<span class="badge bg-primary-subtle text-primary ms-1">Predeterminada</span>@endif
                                         @if($m->isSystem())<span class="badge bg-success-subtle text-success-emphasis ms-1">Siempre habilitado</span>@endif
+                                        @if($m->currency)<span class="badge bg-warning-subtle text-warning-emphasis ms-1" title="Se cobra en esta moneda, al tipo de cambio del día">{{ $m->currency }}</span>@endif
                                     </td>
                                     <td><code>{{ $m->code }}</code></td>
                                     @if(auth()->user()->is_super_admin)<td class="text-muted small">{{ $m->company?->name ?: '-' }}</td>@endif

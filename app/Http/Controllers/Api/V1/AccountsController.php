@@ -31,8 +31,12 @@ class AccountsController extends ApiController
         return response()->json([
             'currency' => CompanySetting::current($companyId)->currency_symbol,
             'accounts' => $list->map(fn ($a) => $this->row($a, (float) $a->saldo))->values(),
-            'total'    => round((float) $list->where('active', true)->sum('saldo'), 2),
+            // El total suma solo las cuentas en la moneda base (las demás tienen su propio saldo).
+            'total'    => round((float) $list->where('active', true)->whereNull('currency')->sum('saldo'), 2),
             'types'    => collect(FinancialAccount::TYPES)->map(fn ($label, $code) => ['code' => $code, 'label' => $label])->values(),
+            'currencies' => CompanySetting::current($companyId)->isMultiCurrency()
+                ? collect(CompanySetting::current($companyId)->acceptedCurrencies())->map(fn ($name, $code) => ['code' => $code, 'name' => $name])->values()
+                : [],
             'can'      => $this->abilities(),
         ]);
     }
@@ -256,6 +260,10 @@ class AccountsController extends ApiController
             'notes'          => $a->notes,
             'active'         => (bool) $a->active,
             'balance'        => round($balance, 2),
+            // Moneda de la cuenta (null = la base) y su símbolo.
+            'currency'        => $a->currency,
+            'currency_symbol' => CompanySetting::current((int) $a->company_id)->symbolFor($a->currency),
+            'currency_locked' => $a->movements()->exists(),
         ];
     }
 }

@@ -7,6 +7,7 @@
     <h1 class="mb-3"><i class="bi bi-upc-scan"></i> Punto de Venta</h1>
     <div class="alert alert-info d-flex align-items-center gap-2"><i class="bi bi-info-circle-fill"></i> El punto de venta se usa dentro de una empresa.</div>
 @else
+@include('finance.exchange_rates._missing')
 @php
     // Todo lo que el JS necesita para trabajar sin más consultas.
     $config = [

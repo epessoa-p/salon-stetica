@@ -16,8 +16,21 @@ class FinancialAccount extends Model
     use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'branch_id', 'name', 'type', 'bank_name', 'account_number', 'notes', 'active', 'created_by',
+        'company_id', 'branch_id', 'name', 'type', 'currency', 'bank_name', 'account_number', 'notes', 'active', 'created_by',
     ];
+
+    protected static function booted(): void
+    {
+        // Moneda: null = la base. Con movimientos queda fija: el saldo está en esa moneda.
+        static::saving(function (self $account) {
+            if ($account->company_id) {
+                $account->currency = CompanySetting::normalizeCurrency((int) $account->company_id, $account->currency);
+            }
+            if ($account->exists && $account->isDirty('currency') && $account->movements()->exists()) {
+                $account->currency = $account->getOriginal('currency');
+            }
+        });
+    }
 
     protected $casts = [
         'active' => 'boolean',
@@ -48,12 +61,14 @@ class FinancialAccount extends Model
             'bank_name'      => ['nullable', 'string', 'max:120'],
             'account_number' => ['nullable', 'string', 'max:60'],
             'notes'          => ['nullable', 'string', 'max:255'],
+            // Moneda de la cuenta: la base o una de las que acepta el salón.
+            'currency'       => ['nullable', Rule::in(array_keys(CompanySetting::current($companyId)->acceptedCurrencies()))],
         ];
     }
 
     public static function messages(): array
     {
-        return ['name.required' => 'Escribe el nombre de la cuenta.', 'name.unique' => 'Ya existe una cuenta con ese nombre.'];
+        return ['name.required' => 'Escribe el nombre de la cuenta.', 'name.unique' => 'Ya existe una cuenta con ese nombre.', 'currency.in' => 'Elige una moneda que acepte el salón.'];
     }
 
     /** Nombre en mayúsculas; el banco y el número aplican a bancos y billeteras. */

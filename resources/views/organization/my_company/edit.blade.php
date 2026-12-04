@@ -121,6 +121,45 @@
                     </div>
                 </div>
 
+                {{-- País, zona horaria y moneda (solo lectura: los cambia el administrador de la plataforma) --}}
+                @php
+                    $countryName = \App\Models\CompanySetting::COUNTRIES[$setting->country][0] ?? 'Sin indicar';
+                    $currencyName = \App\Models\CompanySetting::CURRENCIES[$setting->currency][0] ?? $setting->currency;
+                    $tz = $setting->timezoneName();
+                @endphp
+                <div class="col-12">
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-header bg-white border-0 pt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <h6 class="fw-bold mb-0"><i class="bi bi-globe-americas text-info"></i> País, zona horaria y moneda</h6>
+                            @if(auth()->user()->is_super_admin)
+                                <a href="{{ route('companies.edit', $company) }}" class="btn btn-sm btn-outline-primary">Cambiar en Editar empresa</a>
+                            @else
+                                <span class="badge text-bg-light border"><i class="bi bi-lock"></i> Solo lectura</span>
+                            @endif
+                        </div>
+                        <div class="card-body pt-2">
+                            <div class="row g-3">
+                                <div class="col-md-4">
+                                    <div class="small text-muted">País</div>
+                                    <div class="fw-semibold">{{ $countryName }}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="small text-muted">Zona horaria</div>
+                                    <div class="fw-semibold">{{ str_replace('_', ' ', $tz) }}</div>
+                                    <div class="small text-muted">Hora del salón: {{ now($tz)->format('d/m/Y H:i') }}</div>
+                                </div>
+                                <div class="col-md-4">
+                                    <div class="small text-muted">Moneda</div>
+                                    <div class="fw-semibold">{{ $currencyName }} ({{ $setting->currency_symbol }})</div>
+                                </div>
+                            </div>
+                            @unless(auth()->user()->is_super_admin)
+                                <small class="text-muted d-block mt-3"><i class="bi bi-info-circle"></i> Los configura el administrador de la plataforma, porque cambiarlos afecta las ventas, la caja y los reportes ya registrados. Si necesitas cambiarlos, contáctalo.</small>
+                            @endunless
+                        </div>
+                    </div>
+                </div>
+
                 {{-- Suscripción (solo lectura: se gestiona desde Plataforma) --}}
                 @if($subscription)
                     <div class="col-12">

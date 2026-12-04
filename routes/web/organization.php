@@ -42,3 +42,9 @@ Route::prefix('admin/my-company')->name('my-company.')
         Route::get('/', [MyCompanyController::class, 'edit'])->name('edit');
         Route::put('/', [MyCompanyController::class, 'update'])->name('update')->middleware('check-permission:my-company.edit');
     });
+
+// Tipos de cambio del día (salones que cobran en varias monedas)
+Route::prefix('admin/exchange-rates')->name('exchange-rates.')->middleware('check-permission:exchange_rates.edit')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Finance\ExchangeRateController::class, 'index'])->name('index');
+    Route::post('/', [\App\Http\Controllers\Finance\ExchangeRateController::class, 'store'])->name('store');
+});

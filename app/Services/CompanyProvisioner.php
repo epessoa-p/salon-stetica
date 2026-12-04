@@ -47,7 +47,7 @@ class CompanyProvisioner
         'clients.view', 'clients.create', 'clients.edit', 'photos.view',
         'services.view', 'products.view', 'stock.view',
         'sales.create', 'quotes.view', 'quotes.create',
-        'cash.view', 'cash.open', 'cash.move', 'cash.close',
+        'cash.view', 'cash.open', 'cash.move', 'cash.close', 'exchange_rates.edit',
         'receivables.view', 'receivables.collect',
         'schedules.view', 'attendance.view', 'attendance.mark',
     ];

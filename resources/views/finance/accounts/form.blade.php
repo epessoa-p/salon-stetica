@@ -12,6 +12,26 @@
             @endforeach
         </select>
     </div>
+    {{-- Moneda: solo si el salón acepta más de una. Con movimientos queda fija. --}}
+    @php
+        $accSetting = \App\Models\CompanySetting::current($account->company_id ?: null);
+        $accCurrencies = $accSetting->acceptedCurrencies();
+        $accBase = strtoupper((string) ($accSetting->currency ?: 'BOB'));
+        $accLocked = $account->exists && $account->movements()->exists();
+    @endphp
+    @if(count($accCurrencies) > 1 || $account->currency)
+        <div class="col-md-5">
+            <label class="form-label" for="acc-currency">Moneda</label>
+            <select name="currency" id="acc-currency" class="form-select @error('currency') is-invalid @enderror" @disabled($accLocked)>
+                @foreach($accCurrencies as $code => $name)
+                    <option value="{{ $code }}" @selected(old('currency', $account->currency ?: $accBase) === $code)>{{ $code }} — {{ $name }}{{ $code === $accBase ? ' (base)' : '' }}</option>
+                @endforeach
+            </select>
+            @if($accLocked)<input type="hidden" name="currency" value="{{ $account->currency ?: $accBase }}">@endif
+            <small class="text-muted">{{ $accLocked ? 'Tiene movimientos: la moneda queda fija.' : 'El saldo de la cuenta se lleva en esta moneda (p. ej. una billetera en USDT).' }}</small>
+            @error('currency')<div class="invalid-feedback">{{ $message }}</div>@enderror
+        </div>
+    @endif
     <div class="col-md-7" data-bank>
         <label class="form-label">Banco o billetera (opcional)</label>
         <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name', $account->bank_name) }}" maxlength="120">

@@ -51,7 +51,7 @@
                         <div class="row g-3">
                             <div class="col-md-5">
                                 <label class="form-label small">País</label>
-                                <select name="country" id="country" class="form-select">
+                                <select name="country" id="country" class="form-select" @disabled($regionLocked)>
                                     @foreach($countries as $code => $info)
                                         <option value="{{ $code }}" data-currency="{{ $info[1] }}" data-tz="{{ $info[2] }}" @selected(old('country', $setting->country) === $code)>{{ $info[0] }}</option>
                                     @endforeach
@@ -60,7 +60,7 @@
                             </div>
                             <div class="col-md-7">
                                 <label class="form-label small">Zona horaria</label>
-                                <select name="timezone" id="timezone" class="form-select">
+                                <select name="timezone" id="timezone" class="form-select" @disabled($regionLocked)>
                                     @foreach($timezones as $id => $label)
                                         <option value="{{ $id }}" @selected(old('timezone', $setting->timezoneName()) === $id)>{{ $label }}</option>
                                     @endforeach
@@ -69,7 +69,7 @@
                             </div>
                             <div class="col-md-7">
                                 <label class="form-label small">Moneda</label>
-                                <select name="currency" id="currency" class="form-select">
+                                <select name="currency" id="currency" class="form-select" @disabled($regionLocked)>
                                     @foreach($currencies as $code => $info)
                                         <option value="{{ $code }}" data-symbol="{{ $info[1] }}" @selected(old('currency', $setting->currency) === $code)>{{ $code }} — {{ $info[0] }}</option>
                                     @endforeach
@@ -77,8 +77,15 @@
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label small">Símbolo</label>
-                                <input type="text" name="currency_symbol" id="currency_symbol" class="form-control no-uppercase" maxlength="10" value="{{ old('currency_symbol', $setting->currency_symbol) }}">
+                                <input type="text" name="currency_symbol" id="currency_symbol" class="form-control no-uppercase" maxlength="10" value="{{ old('currency_symbol', $setting->currency_symbol) }}" @disabled($regionLocked)>
                             </div>
+                            @if($regionLocked)
+                                <div class="col-12">
+                                    <div class="alert alert-light border small py-2 px-3 mb-0">
+                                        <i class="bi bi-lock"></i> El país, la zona horaria y la moneda los configura el administrador de la plataforma, porque cambiarlos afecta las ventas, la caja y los reportes ya registrados. Si necesitas cambiarlos, contáctalo.
+                                    </div>
+                                </div>
+                            @endif
                             <div class="col-md-5">
                                 <label class="form-label small">Nombre del impuesto</label>
                                 <input type="text" name="tax_label" class="form-control" maxlength="30" value="{{ old('tax_label', $setting->tax_label) }}" placeholder="IVA">

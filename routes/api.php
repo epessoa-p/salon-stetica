@@ -90,6 +90,9 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::post('services/{service}/image', [CatalogController::class, 'storeImage'])->name('services.image');
             Route::delete('services/{service}/image', [CatalogController::class, 'destroyImage'])->name('services.image.destroy');
             Route::get('catalog-settings', [CatalogController::class, 'catalogSettings'])->name('catalog-settings');
+            // Tipos de cambio del día (multimoneda)
+            Route::get('exchange-rates', [\App\Http\Controllers\Api\V1\ExchangeRatesController::class, 'index'])->name('exchange-rates');
+            Route::post('exchange-rates', [\App\Http\Controllers\Api\V1\ExchangeRatesController::class, 'store'])->name('exchange-rates.store');
             Route::put('catalog-settings', [CatalogController::class, 'updateCatalogSettings'])->name('catalog-settings.update');
             Route::post('service-categories', [CatalogController::class, 'storeCategory'])->name('service-categories.store');
 

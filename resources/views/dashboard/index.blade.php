@@ -14,6 +14,8 @@
         @endif
     </div>
 
+    @include('finance.exchange_rates._missing')
+
     {{-- ===== KPIs ===== --}}
     <div class="row g-3 mb-4">
         @if($show['agenda'])

@@ -228,7 +228,11 @@ class SettingsController extends ApiController
             'can'     => ['create' => $this->can('payment-methods.create'), 'edit' => $this->can('payment-methods.edit'), 'close_settings' => $this->can('settings.edit')],
             'close'   => $this->closeSettingsRow(),
             'accounts' => \App\Models\FinancialAccount::withoutGlobalScopes()->where('company_id', $this->company()->id)->where('active', true)
-                ->orderBy('name')->get(['id', 'name'])->map(fn ($a) => ['id' => $a->id, 'name' => $a->name])->values(),
+                ->orderBy('name')->get(['id', 'name', 'currency'])
+                ->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'currency' => $a->currency ?: CompanySetting::current($this->company()->id)->currency])->values(),
+            // Multimoneda: la base y las que acepta el salón ([] si solo cobra en la base).
+            'currencies' => $this->currencyOptions(),
+            'base_currency' => strtoupper((string) CompanySetting::current($this->company()->id)->currency),
         ]);
     }
 
@@ -341,6 +345,22 @@ class SettingsController extends ApiController
             'primary_color'   => $c->primary_color,
             'secondary_color' => $c->secondary_color,
             'logo_url'        => $c->logo ? asset('storage/' . $c->logo) : null,
+            'region'          => $this->regionRow($c),
+        ];
+    }
+
+    /** País, zona horaria y moneda: solo lectura (los cambia el administrador de la plataforma). */
+    protected function regionRow(\App\Models\Company $c): array
+    {
+        $s = CompanySetting::current($c->id);
+        $tz = $s->timezoneName();
+
+        return [
+            'country'  => CompanySetting::COUNTRIES[$s->country][0] ?? null,
+            'timezone' => str_replace('_', ' ', $tz),
+            'now'      => now($tz)->format('d/m/Y H:i'),
+            'currency' => CompanySetting::CURRENCIES[$s->currency][0] ?? $s->currency,
+            'symbol'   => $s->currency_symbol,
         ];
     }
 
@@ -435,12 +455,24 @@ class SettingsController extends ApiController
             'affects_cash' => ['nullable', 'boolean'],
             'financial_account_id' => ['nullable', 'integer', Rule::exists('financial_accounts', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'is_default'   => ['nullable', 'boolean'],
+            'currency'     => ['nullable', Rule::in(array_keys(CompanySetting::current($companyId)->acceptedCurrencies()))],
         ], [
+            'currency.in'   => 'Elige una moneda que acepte el salón.',
             'financial_account_id.exists' => 'Elige una cuenta de la empresa.',
             'name.required' => 'Escribe el nombre de la forma de pago.',
             'code.required' => 'Escribe el nombre de la forma de pago.',
             'code.unique'   => 'Ya existe una forma de pago con ese nombre o código.',
         ]);
+
+        // La cuenta destino debe ser de la misma moneda que la forma de pago.
+        if (!empty($data['financial_account_id']) && !$request->boolean('affects_cash')) {
+            $accountCurrency = \App\Models\FinancialAccount::withoutGlobalScopes()->whereKey($data['financial_account_id'])->value('currency');
+            $methodCurrency = $request->has('currency') ? ($data['currency'] ?? null)
+                : ($ignoreId ? PaymentMethod::withoutGlobalScopes()->whereKey($ignoreId)->value('currency') : null);
+            if (CompanySetting::normalizeCurrency($companyId, $accountCurrency) !== CompanySetting::normalizeCurrency($companyId, $methodCurrency)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['financial_account_id' => 'La cuenta destino debe ser de la misma moneda que la forma de pago.']);
+            }
+        }
 
         return [
             'name'         => $data['name'],
@@ -449,8 +481,9 @@ class SettingsController extends ApiController
             'sort_order'   => (int) ($data['sort_order'] ?? 0),
             'affects_cash' => $request->boolean('affects_cash'),
             'is_default'   => $request->boolean('is_default'),
-        ] + ($request->has('financial_account_id') ? ['financial_account_id' => $data['financial_account_id'] ?? null] : []);
-        // Una app anterior no envía la cuenta: se conserva la que tenía.
+        ] + ($request->has('financial_account_id') ? ['financial_account_id' => $data['financial_account_id'] ?? null] : [])
+          + ($request->has('currency') ? ['currency' => $data['currency'] ?? null] : []);
+        // Una app anterior no envía la cuenta ni la moneda: se conservan las que tenía.
     }
 
     /** Solo un método puede quedar como predeterminado por empresa. */
@@ -481,6 +514,20 @@ class SettingsController extends ApiController
             'is_system'    => $m->isSystem(),
             'financial_account_id' => $m->financial_account_id ? (int) $m->financial_account_id : null,
             'account'      => $m->financial_account_id ? \App\Models\FinancialAccount::withoutGlobalScopes()->whereKey($m->financial_account_id)->value('name') : null,
+            // Moneda (null = la base); con cobros registrados queda fija.
+            'currency'        => $m->currency,
+            'currency_locked' => $m->exists && $m->hasMovements(),
         ];
+    }
+
+    /** Monedas que acepta el salón: [] si solo cobra en la base (la app no muestra el selector). */
+    protected function currencyOptions(): array
+    {
+        $setting = CompanySetting::current($this->company()->id);
+        if (!$setting->isMultiCurrency()) {
+            return [];
+        }
+
+        return collect($setting->acceptedCurrencies())->map(fn ($name, $code) => ['code' => $code, 'name' => $name])->values()->all();
     }
 }

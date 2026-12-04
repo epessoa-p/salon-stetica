@@ -23,6 +23,8 @@ class MyCompanyController extends Controller
         return view('organization.my_company.edit', [
             'company'      => $company,
             'subscription' => $company?->currentSubscription(),
+            // Solo lectura: país, zona horaria y moneda los cambia el super admin.
+            'setting'      => $company ? \App\Models\CompanySetting::firstOrNew(['company_id' => $company->id]) : null,
         ]);
     }
 

@@ -1,7 +1,11 @@
 @extends('layouts.app')
 
 @section('page')
-<h1><i class="bi bi-plus-circle"></i> Nueva Empresa</h1>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <h1 class="mb-0"><i class="bi bi-plus-circle"></i> Nueva Empresa</h1>
+    @include('system.companies.partials.requirements')
+</div>
+<p class="text-muted small mt-1 mb-0">¿Te faltan datos? Copia los requisitos y envíaselos a tu cliente.</p>
 
 <div class="card mt-4">
     <div class="card-body">
@@ -20,7 +24,7 @@
 
             <div class="form-group mb-3">
                 <label for="email" class="form-label">Email</label>
-                <input type="email" id="email" name="email" class="form-control @error('email') is-invalid @enderror" value="{{ old('email') }}">
+                <input type="email" id="email" name="email" class="form-control no-uppercase @error('email') is-invalid @enderror" value="{{ old('email') }}">
             </div>
 
             <div class="form-group mb-3">
@@ -59,66 +63,13 @@
                 @error('plan_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>
 
-            <div class="row g-3 mb-3">
-                <div class="col-md-5">
-                    <label for="country" class="form-label">País</label>
-                    <select id="country" name="country" class="form-select @error('country') is-invalid @enderror">
-                        @foreach($countries as $code => $info)
-                            <option value="{{ $code }}" data-currency="{{ $info[1] }}" data-tz="{{ $info[2] }}" @selected(old('country', 'BO') === $code)>{{ $info[0] }}</option>
-                        @endforeach
-                        <option value="" @selected(old('country', 'BO') === null || old('country') === '')>Otro país</option>
-                    </select>
-                    <small class="text-muted">Propone la moneda y la zona horaria.</small>
-                    @error('country')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-                <div class="col-md-7">
-                    <label for="timezone" class="form-label">Zona horaria <span class="text-danger">*</span></label>
-                    <select id="timezone" name="timezone" class="form-select @error('timezone') is-invalid @enderror" required>
-                        @foreach($timezones as $id => $label)
-                            <option value="{{ $id }}" @selected(old('timezone', 'America/La_Paz') === $id)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <small class="text-muted">El sistema usa la hora del salón: "hoy", la agenda, la caja, la asistencia y los reportes.</small>
-                    @error('timezone')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-            </div>
-            <div class="row g-3 mb-3">
-                <div class="col-md-8">
-                    <label for="currency" class="form-label">Moneda <span class="text-danger">*</span></label>
-                    <select id="currency" name="currency" class="form-select @error('currency') is-invalid @enderror" required>
-                        @foreach($currencies as $code => $info)
-                            <option value="{{ $code }}" data-symbol="{{ $info[1] }}" @selected(old('currency', 'BOB') === $code)>{{ $code }} — {{ $info[0] }}</option>
-                        @endforeach
-                    </select>
-                    <small class="text-muted">Con ella se muestran precios y ventas, y define los billetes y monedas del cierre de caja. Se puede cambiar en Preferencias.</small>
-                    @error('currency')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-                <div class="col-md-4">
-                    <label for="currency_symbol" class="form-label">Símbolo</label>
-                    <input type="text" id="currency_symbol" name="currency_symbol" maxlength="10" class="form-control no-uppercase @error('currency_symbol') is-invalid @enderror"
-                           value="{{ old('currency_symbol', $currencies[old('currency', 'BOB')][1] ?? 'Bs') }}">
-                    @error('currency_symbol')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                </div>
-            </div>
-            <script>
-                (function () {
-                    var country = document.getElementById('country');
-                    var currency = document.getElementById('currency');
-                    var symbol = document.getElementById('currency_symbol');
-                    var timezone = document.getElementById('timezone');
-                    function fillSymbol() {
-                        var s = currency.options[currency.selectedIndex].getAttribute('data-symbol');
-                        if (s) symbol.value = s;
-                    }
-                    currency.addEventListener('change', fillSymbol);
-                    country.addEventListener('change', function () {
-                        var opt = this.options[this.selectedIndex];
-                        var c = opt.getAttribute('data-currency'), tz = opt.getAttribute('data-tz');
-                        if (c) { currency.value = c; fillSymbol(); }
-                        if (tz) timezone.value = tz;
-                    });
-                })();
-            </script>
+            @include('system.companies.partials.region', [
+                'country'  => old('country', 'BO'),
+                'timezone' => old('timezone', 'America/La_Paz'),
+                'currency' => old('currency', 'BOB'),
+                'symbol'   => old('currency_symbol', $currencies[old('currency', 'BOB')][1] ?? 'Bs'),
+                'extraCurrencies' => old('extra_currencies', []),
+            ])
 
             {{-- La empresa queda lista para usarse: sucursal, almacén, administrador y caja. --}}
             <div class="border rounded-3 p-3 mb-3" style="background: var(--accent-soft, #faf6f8)">

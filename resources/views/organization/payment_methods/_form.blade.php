@@ -38,6 +38,35 @@
         </select>
     </div>
 
+    {{-- Moneda: solo si el salón cobra en más de una. --}}
+    @php
+        $methodCurrency = old('currency', $method->currency ?: $baseCurrency);
+        $showCurrency = count($currencies) > 1 || $method->currency;
+    @endphp
+    @if($showCurrency)
+        <div class="col-md-6">
+            <label class="form-label" for="pm-currency">Moneda</label>
+            <select name="currency" id="pm-currency" class="form-select @error('currency') is-invalid @enderror" @disabled($currencyLocked || $method->isSystem())>
+                @foreach($currencies as $code => $name)
+                    <option value="{{ $code }}" @selected($methodCurrency === $code)>{{ $code }} — {{ $name }}{{ $code === $baseCurrency ? ' (base)' : '' }}</option>
+                @endforeach
+            </select>
+            @if($currencyLocked || $method->isSystem())<input type="hidden" name="currency" value="{{ $method->currency ?: $baseCurrency }}">@endif
+            <small class="text-muted">
+                @if($method->isSystem())
+                    El Efectivo es de la moneda base. Para otra moneda crea, por ejemplo, «Efectivo USD».
+                @elseif($currencyLocked)
+                    Ya tiene cobros registrados: la moneda queda fija. Para otra moneda crea otra forma de pago.
+                @else
+                    Los montos con esta forma se cobran en esa moneda, al tipo de cambio del día. Ej.: «Efectivo USD», «USDT Binance».
+                @endif
+            </small>
+            @error('currency')<div class="invalid-feedback">{{ $message }}</div>@enderror
+        </div>
+    @else
+        <input type="hidden" name="currency" value="{{ $baseCurrency }}">
+    @endif
+
     <div class="col-md-3">
         <label class="form-label">Orden</label>
         <input type="number" name="sort_order" class="form-control no-uppercase" min="0" max="999"
@@ -70,7 +99,7 @@
         <select name="financial_account_id" id="pm-account" class="form-select @error('financial_account_id') is-invalid @enderror">
             <option value="">Ninguna: queda solo en la caja</option>
             @foreach($accounts as $a)
-                <option value="{{ $a->id }}" @selected((string) old('financial_account_id', $method->financial_account_id) === (string) $a->id)>{{ $a->name }}</option>
+                <option value="{{ $a->id }}" data-currency="{{ $a->currency ?: $baseCurrency }}" @selected((string) old('financial_account_id', $method->financial_account_id) === (string) $a->id)>{{ $a->name }}{{ $a->currency ? ' (' . $a->currency . ')' : '' }}</option>
             @endforeach
         </select>
         <small class="text-muted">Lo cobrado con esta forma se registra al momento en esa cuenta de Tesorería (p. ej. QR → BANCO).</small>
@@ -79,8 +108,22 @@
     <script>
         (function () {
             var cash = document.getElementById('pm-cash'), box = document.getElementById('pm-account-box'), sel = document.getElementById('pm-account');
-            function sync() { box.style.display = cash.checked ? 'none' : ''; if (cash.checked) sel.value = ''; }
-            cash.addEventListener('change', sync); sync();
+            var cur = document.getElementById('pm-currency'), base = @json($baseCurrency);
+            function sync() {
+                box.style.display = cash.checked ? 'none' : '';
+                if (cash.checked) sel.value = '';
+                // Solo cuentas de la misma moneda que la forma de pago.
+                var code = cur ? cur.value : base;
+                Array.prototype.forEach.call(sel.options, function (o) {
+                    if (!o.value) return;
+                    var ok = o.getAttribute('data-currency') === code;
+                    o.hidden = !ok; o.disabled = !ok;
+                    if (!ok && o.selected) sel.value = '';
+                });
+            }
+            cash.addEventListener('change', sync);
+            if (cur) cur.addEventListener('change', sync);
+            sync();
         })();
     </script>
     @endunless
