@@ -32,7 +32,7 @@ class CompanyController extends Controller
     {
         return view('system.companies.create', [
             'plans'      => Plan::where('active', true)->orderBy('sort_order')->orderBy('price')->get(),
-            'currencies' => \App\Models\CompanySetting::CURRENCIES,
+            'currencies' => \App\Models\CompanySetting::baseCurrencies(),
             'countries'  => \App\Models\CompanySetting::COUNTRIES,
             'timezones'  => \App\Models\CompanySetting::timezoneOptions(),
         ]);
@@ -96,7 +96,7 @@ class CompanyController extends Controller
         return view('system.companies.edit', [
             'company'    => $company,
             'setting'    => CompanySetting::firstOrNew(['company_id' => $company->id]),
-            'currencies' => CompanySetting::CURRENCIES,
+            'currencies' => CompanySetting::baseCurrencies(),
             'countries'  => CompanySetting::COUNTRIES,
             'timezones'  => CompanySetting::timezoneOptions(),
             // Para avisar que cambiar la moneda no convierte lo ya vendido.
@@ -156,7 +156,7 @@ class CompanyController extends Controller
             'country'         => ($region['country'] ?? null) ?: null,
             'timezone'        => $region['timezone'],
             'currency'        => $currency,
-            'currency_symbol' => trim((string) ($region['currency_symbol'] ?? '')) ?: (CompanySetting::CURRENCIES[$currency][1] ?? $currency),
+            'currency_symbol' => trim((string) ($region['currency_symbol'] ?? '')) ?: CompanySetting::currencySymbol($currency),
         ]);
 
         $saved = $setting->cash_denominations;

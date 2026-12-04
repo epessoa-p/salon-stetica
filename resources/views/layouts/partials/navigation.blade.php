@@ -161,6 +161,7 @@
             'items'   => [
                 ['label' => 'Empresas',      'icon' => 'bi-building',       'built' => true, 'route' => 'companies.index',     'pattern' => 'companies.*'],
                 ['label' => 'Planes',        'icon' => 'bi-box-seam',       'built' => true, 'route' => 'plans.index',         'pattern' => 'plans.*'],
+                ['label' => 'Monedas',       'icon' => 'bi-cash-stack',     'built' => true, 'route' => 'currencies.index',    'pattern' => 'currencies.*', 'visible' => (bool) $u->is_super_admin],
                 ['label' => 'Suscripciones', 'icon' => 'bi-card-checklist', 'built' => true, 'route' => 'subscriptions.index',  'pattern' => 'subscriptions.*'],
                 ['label' => 'Roles',         'icon' => 'bi-shield-lock',    'built' => true, 'route' => 'roles.index',          'pattern' => 'roles.*'],
                 ['label' => 'Usuarios',      'icon' => 'bi-person-gear',    'built' => true, 'route' => 'users.index',          'pattern' => 'users.*'],

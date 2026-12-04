@@ -5,6 +5,8 @@
 --}}
 @php
     $reqPlans = \App\Models\Plan::where('active', true)->orderBy('sort_order')->orderBy('price')->pluck('name')->all();
+    // Monedas del catálogo (Plataforma › Monedas), para que el cliente elija.
+    $reqCurrencies = array_map(fn ($info) => $info[0], \App\Models\CompanySetting::allCurrencies());
     $reqText = implode("\n", array_filter([
         'Hola, para crear tu salón en Glamora necesito estos datos:',
         '',
@@ -18,10 +20,11 @@
         '7. Logo en imagen JPG o PNG, de hasta 2 MB (opcional)',
         '8. Colores de tu marca (opcional)',
         '',
-        '*País y moneda*',
+        '*País y monedas*',
         '9. País',
-        '10. Moneda en la que cobras (por ejemplo: bolivianos, dólares)',
-        '11. ¿Cobras también en otras monedas? (por ejemplo: dólares, USDT) ¿Cuáles?',
+        '10. Moneda base: la moneda principal del salón, con la que pones tus precios y ves tus reportes (por ejemplo: bolivianos)',
+        '11. Otras monedas en las que también cobras, si usas alguna (por ejemplo: dólares, USDT). Si solo cobras en tu moneda base, responde "ninguna".',
+        '    Monedas disponibles: ' . implode(', ', $reqCurrencies),
         '',
         '*Sucursal principal*',
         '12. Nombre de la sucursal (si no tienes uno, usamos "Sucursal principal")',

@@ -161,7 +161,11 @@ class CompanySetting extends Model
     /** Lista sugerida para una moneda. */
     public static function defaultDenominationsFor(?string $currency): array
     {
-        return self::CURRENCY_DENOMINATIONS[strtoupper((string) $currency)] ?? self::DEFAULT_DENOMINATIONS;
+        $code = strtoupper((string) $currency);
+        // Primero el catálogo (Plataforma › Monedas); si no, la lista de siempre.
+        $fromCatalog = Currency::catalog()->get($code)?->denominations();
+
+        return $fromCatalog ?? self::CURRENCY_DENOMINATIONS[$code] ?? self::DEFAULT_DENOMINATIONS;
     }
 
     /**
@@ -297,16 +301,50 @@ class CompanySetting extends Model
         'USDT' => ['Tether (USDT)', 'USDT'],
     ];
 
-    /** Todas las monedas conocidas: las que pueden ser base y las solo de cobro. */
+    /**
+     * Monedas activas del catálogo (Plataforma › Monedas): código => [nombre, símbolo].
+     * Si el catálogo aún no existe, las de siempre.
+     */
     public static function allCurrencies(): array
     {
-        return self::CURRENCIES + self::PAYMENT_ONLY_CURRENCIES;
+        $catalog = Currency::catalog();
+        if ($catalog->isEmpty()) {
+            return self::CURRENCIES + self::PAYMENT_ONLY_CURRENCIES;
+        }
+
+        return $catalog->where('active', true)->map(fn (Currency $c) => [$c->name, $c->symbol])->all();
+    }
+
+    /** Monedas activas que pueden ser la moneda base de un salón: código => [nombre, símbolo]. */
+    public static function baseCurrencies(): array
+    {
+        $catalog = Currency::catalog();
+        if ($catalog->isEmpty()) {
+            return self::CURRENCIES;
+        }
+
+        return $catalog->where('active', true)->where('can_be_base', true)->map(fn (Currency $c) => [$c->name, $c->symbol])->all();
+    }
+
+    /** [nombre, símbolo] de cualquier moneda, también inactiva (para lo ya registrado). */
+    protected static function currencyInfo(?string $code): ?array
+    {
+        $code = strtoupper((string) $code);
+        $c = Currency::catalog()->get($code);
+
+        return $c ? [$c->name, $c->symbol] : ((self::CURRENCIES + self::PAYMENT_ONLY_CURRENCIES)[$code] ?? null);
     }
 
     /** Nombre de una moneda («Dólar estadounidense»), o el código si no se conoce. */
     public static function currencyName(?string $code): string
     {
-        return self::allCurrencies()[strtoupper((string) $code)][0] ?? (string) $code;
+        return self::currencyInfo($code)[0] ?? (string) $code;
+    }
+
+    /** Símbolo de una moneda del catálogo, o el código si no se conoce. */
+    public static function currencySymbol(?string $code): string
+    {
+        return self::currencyInfo($code)[1] ?? strtoupper((string) $code);
     }
 
     /** Monedas adicionales que acepta el salón (sin la base), en orden y sin repetir. */
@@ -360,7 +398,7 @@ class CompanySetting extends Model
             return (string) ($this->currency_symbol ?: $this->currency);
         }
 
-        return self::allCurrencies()[strtoupper($code)][1] ?? strtoupper($code);
+        return self::currencySymbol($code);
     }
 
     /** Caché por request para no consultar en cada vista. */

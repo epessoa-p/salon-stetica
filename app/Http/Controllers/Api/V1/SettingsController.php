@@ -359,7 +359,7 @@ class SettingsController extends ApiController
             'country'  => CompanySetting::COUNTRIES[$s->country][0] ?? null,
             'timezone' => str_replace('_', ' ', $tz),
             'now'      => now($tz)->format('d/m/Y H:i'),
-            'currency' => CompanySetting::CURRENCIES[$s->currency][0] ?? $s->currency,
+            'currency' => CompanySetting::currencyName($s->currency),
             'symbol'   => $s->currency_symbol,
         ];
     }

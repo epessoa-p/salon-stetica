@@ -124,7 +124,7 @@
                 {{-- País, zona horaria y moneda (solo lectura: los cambia el administrador de la plataforma) --}}
                 @php
                     $countryName = \App\Models\CompanySetting::COUNTRIES[$setting->country][0] ?? 'Sin indicar';
-                    $currencyName = \App\Models\CompanySetting::CURRENCIES[$setting->currency][0] ?? $setting->currency;
+                    $currencyName = \App\Models\CompanySetting::currencyName($setting->currency);
                     $tz = $setting->timezoneName();
                 @endphp
                 <div class="col-12">

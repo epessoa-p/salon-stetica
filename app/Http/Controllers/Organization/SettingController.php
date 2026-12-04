@@ -20,7 +20,7 @@ class SettingController extends Controller
             'company'    => $company,
             'companies'  => $companies,
             'setting'    => $company ? CompanySetting::firstOrNew(['company_id' => $company->id]) : new CompanySetting(),
-            'currencies' => CompanySetting::CURRENCIES,
+            'currencies' => CompanySetting::baseCurrencies(),
             'countries'  => CompanySetting::COUNTRIES,
             'timezones'  => CompanySetting::timezoneOptions(),
             // País, moneda y zona horaria: el salón los ve, solo el super admin los cambia.

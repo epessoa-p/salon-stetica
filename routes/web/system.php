@@ -54,3 +54,12 @@ Route::prefix('admin/subscriptions')->name('subscriptions.')->group(function () 
 Route::post('admin/subscriptions/{company}/payments', [SubscriptionPaymentController::class, 'store'])->name('subscription-payments.store');
 Route::post('admin/subscription-payments/{payment}/confirm', [SubscriptionPaymentController::class, 'confirm'])->name('subscription-payments.confirm');
 Route::post('admin/subscription-payments/{payment}/reject', [SubscriptionPaymentController::class, 'reject'])->name('subscription-payments.reject');
+
+// Catálogo de monedas (solo super admin): de aquí cada salón elige su moneda base y las que acepta.
+Route::middleware('check-role:super_admin')->prefix('admin/currencies')->name('currencies.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\System\CurrencyController::class, 'index'])->name('index');
+    Route::get('/create', [\App\Http\Controllers\System\CurrencyController::class, 'create'])->name('create');
+    Route::post('/', [\App\Http\Controllers\System\CurrencyController::class, 'store'])->name('store');
+    Route::get('/{currency}/edit', [\App\Http\Controllers\System\CurrencyController::class, 'edit'])->name('edit');
+    Route::put('/{currency}', [\App\Http\Controllers\System\CurrencyController::class, 'update'])->name('update');
+});

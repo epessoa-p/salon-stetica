@@ -36,7 +36,7 @@ class StoreCompanyRequest extends FormRequest
 
         // País, zona horaria y moneda: al crear y al editar (solo el super admin los cambia).
         $region = [
-            'currency'        => ['required', Rule::in(array_keys(\App\Models\CompanySetting::CURRENCIES))],
+            'currency'        => ['required', Rule::in(array_keys(\App\Models\CompanySetting::baseCurrencies()))],
             'currency_symbol' => ['nullable', 'string', 'max:10'],
             'country'         => ['nullable', Rule::in(array_keys(\App\Models\CompanySetting::COUNTRIES))],
             'timezone'        => ['required', Rule::in(array_keys(\App\Models\CompanySetting::timezoneOptions()))],

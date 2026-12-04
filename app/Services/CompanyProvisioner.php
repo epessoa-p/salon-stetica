@@ -83,7 +83,7 @@ class CompanyProvisioner
         $currency = strtoupper(trim((string) ($data['currency'] ?? ''))) ?: (isset($prefs['country']) ? CompanySetting::COUNTRIES[$country][1] : '');
         if ($currency !== '') {
             $prefs['currency'] = $currency;
-            $prefs['currency_symbol'] = trim((string) ($data['currency_symbol'] ?? '')) ?: (CompanySetting::CURRENCIES[$currency][1] ?? $currency);
+            $prefs['currency_symbol'] = trim((string) ($data['currency_symbol'] ?? '')) ?: CompanySetting::currencySymbol($currency);
         }
         $timezone = trim((string) ($data['timezone'] ?? ''));
         if (in_array($timezone, \DateTimeZone::listIdentifiers(), true)) {
