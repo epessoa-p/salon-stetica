@@ -4,7 +4,7 @@
 <h1><i class="bi bi-building"></i> {{ $company->name }}</h1>
 
 {{-- Credenciales del administrador: solo justo después de crear la empresa (no se guardan en claro). --}}
-@if($cred = session('credentials'))
+<!-- @if($cred = session('credentials')) -->
     <div class="card border-0 shadow-sm mt-3" style="border-left: 4px solid var(--accent, #A85585) !important">
         <div class="card-body">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
@@ -41,7 +41,7 @@ Contraseña: {{ $cred['password'] }}</textarea>
         });
     </script>
     @endpush
-@endif
+<!-- @endif -->
 
 {{-- Estructura: cada sucursal con su almacén, cajas y personal --}}
 @php($branches = \App\Models\Branch::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $company->id)->with('warehouse')->withCount(['cajas', 'personals'])->orderBy('id')->get())
