@@ -71,6 +71,15 @@ class SaleReturnService
     }
 
     /**
+     * Moneda del dinero que sale con una forma de otra moneda: se convierte con
+     * el tipo de cambio de hoy. @throws DomainException si falta.
+     */
+    public static function fxFor(int $companyId, ?string $method, float $base): array
+    {
+        return \App\Support\Fx::forMethod($companyId, $method, $base);
+    }
+
+    /**
      * Registra la devolución. $data: reason, notes, refund_method (cash|credit),
      * payment_method, cash_session_id e items [{sale_detail_id, quantity, amount?, restock?}].
      *
@@ -118,7 +127,7 @@ class SaleReturnService
                 'return_date'     => now(),
                 'reason'          => $data['reason'],
                 'refund_method'   => $method,
-                'payment_method'  => $method === 'cash' ? ($data['payment_method'] ?? $sale->payment_method) : null,
+                'payment_method'  => $method === 'cash' ? ($data['payment_method'] ?? $sale->defaultRefundMethod()) : null,
                 'cash_session_id' => $session?->id,
                 'total'           => $total,
                 'applied_to_receivable' => $applied,
@@ -165,7 +174,7 @@ class SaleReturnService
                     'payment_method' => $return->payment_method,
                     'reference'      => (string) $sale->id,
                     'created_by'     => auth()->id(),
-                ]);
+                ] + self::fxFor($sale->company_id, $return->payment_method, $rest));
             }
 
             $sale->update(['returned_total' => round((float) $sale->returned_total + $total, 2)]);

@@ -63,6 +63,10 @@ class SettingController extends Controller
         ]);
 
         $validated['tax_included'] = $request->boolean('tax_included');
+        // Multimoneda: solo se muestra (y se guarda) si el salón cobra en otras monedas.
+        if ($request->has('commission_in_payment_currency')) {
+            $validated['commission_in_payment_currency'] = $request->boolean('commission_in_payment_currency');
+        }
         $validated += $request->validate([
             'cash_close_mode' => ['required', 'in:' . implode(',', array_keys(CompanySetting::CLOSE_MODES))],
             'bills'           => ['nullable', 'string', 'max:300'],

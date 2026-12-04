@@ -129,7 +129,7 @@
                             <label class="form-label small mb-1" for="ret-pay">Se devuelve en</label>
                             <select name="payment_method" id="ret-pay" class="form-select form-select-sm mb-2">
                                 @foreach($paymentMethods as $code => $label)
-                                    <option value="{{ $code }}" @selected(old('payment_method', $sale->payment_method) === $code)>{{ $label }}</option>
+                                    <option value="{{ $code }}" @selected(old('payment_method', $sale->defaultRefundMethod()) === $code)>{{ $label }}</option>
                                 @endforeach
                             </select>
                             <label class="form-label small mb-1" for="ret-session">Caja</label>

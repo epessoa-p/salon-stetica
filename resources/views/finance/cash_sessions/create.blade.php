@@ -37,6 +37,16 @@
                     <label class="form-label">Monto de apertura <span class="text-danger">*</span></label>
                     <input type="number" step="0.01" min="0" name="opening_amount" class="form-control no-uppercase" value="{{ old('opening_amount', '0.00') }}" required>
                 </div>
+                {{-- Multimoneda: el fondo de cada moneda que también se cobra en efectivo. --}}
+                @foreach($drawerCurrencies ?? [] as $code => $symbol)
+                    <div class="mb-3">
+                        <label class="form-label">Fondo en {{ $code }}</label>
+                        <div class="input-group">
+                            <span class="input-group-text">{{ $symbol }}</span>
+                            <input type="number" step="0.01" min="0" name="opening_amounts[{{ $code }}]" class="form-control no-uppercase" value="{{ old('opening_amounts.' . $code, '0.00') }}">
+                        </div>
+                    </div>
+                @endforeach
                 <div class="mb-3">
                     <label class="form-label">Notas</label>
                     <textarea name="notes" rows="2" class="form-control">{{ old('notes') }}</textarea>

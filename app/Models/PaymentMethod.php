@@ -80,7 +80,8 @@ class PaymentMethod extends Model
         $code = $this->getOriginal('code') ?: $this->code;
 
         return \Illuminate\Support\Facades\DB::table('cash_movements')->where('company_id', $this->company_id)->where('payment_method', $code)->exists()
-            || \Illuminate\Support\Facades\DB::table('sales')->where('company_id', $this->company_id)->where('payment_method', $code)->exists();
+            || \Illuminate\Support\Facades\DB::table('sales')->where('company_id', $this->company_id)->where('payment_method', $code)->exists()
+            || \Illuminate\Support\Facades\DB::table('sale_payments')->where('company_id', $this->company_id)->where('payment_method', $code)->exists();
     }
 
     /** Moneda de una forma de pago (null = la base), aunque esté inactiva. */
@@ -126,9 +127,13 @@ class PaymentMethod extends Model
      */
     public static function cashFlags(int $companyId): array
     {
+        // Lo que está en otra moneda no se suma al efectivo de la moneda base:
+        // se muestra aparte, con su monto en su moneda (el conteo por moneda llega
+        // con la caja multimoneda).
         return static::withoutGlobalScopes()->withTrashed()->where('company_id', $companyId)
             ->orderByRaw('deleted_at IS NULL')
-            ->pluck('affects_cash', 'code')->map(fn ($v) => (bool) $v)->all();
+            ->get(['code', 'affects_cash', 'currency'])
+            ->mapWithKeys(fn ($m) => [$m->code => (bool) $m->affects_cash && !$m->currency])->all();
     }
 
     /** Un pago sin forma es efectivo; uno de forma desconocida, no. */

@@ -54,6 +54,8 @@ class CommissionController extends ApiController
                 'settled' => round((float) $commissions->reject->isPending()->sum('amount'), 2),
                 'tips'    => round((float) $tips, 2),
             ],
+            // Multimoneda: lo pendiente de cobrar en cada moneda («Bs 320 · $ 15»).
+            'pending_by_currency' => \App\Services\CommissionService::byCurrency($commissions->filter->isPending(), $companyId),
             'items' => $commissions->map(fn ($c) => [
                 'id'         => $c->id,
                 'date'       => $c->accrued_at?->toDateString(),
@@ -62,6 +64,8 @@ class CommissionController extends ApiController
                 'base'       => (float) $c->base,
                 'rate'       => $c->rateLabel(),
                 'amount'     => (float) $c->amount,
+                // La parte en otra moneda: en esa moneda.
+                'fx'         => $c->fx_currency ? ['currency' => $c->fx_currency, 'symbol' => CompanySetting::current($companyId)->symbolFor($c->fx_currency), 'amount' => (float) $c->fx_amount] : null,
                 'pending'    => $c->isPending(),
                 'status'     => $c->statusLabel(),
                 'reversal'   => $c->isReversal(),

@@ -312,7 +312,7 @@ class FinanceReport
 
         $movements = DB::table('cash_movements')->whereIn('cash_session_id', $sessions->pluck('id'))->whereNull('deleted_at')
             ->groupBy('cash_session_id', 'payment_method', 'type')
-            ->selectRaw('cash_session_id, payment_method, type, SUM(amount) as total')
+            ->selectRaw('cash_session_id, payment_method, type, SUM(amount) as total, MAX(fx_currency) as fx_currency, SUM(fx_amount) as fx_total')
             ->get()->groupBy('cash_session_id');
 
         $users = DB::table('users')->whereIn('id', $sessions->pluck('opened_by')->merge($sessions->pluck('closed_by'))->filter()->unique())->pluck('name', 'id');
@@ -320,11 +320,13 @@ class FinanceReport
         $flags = PaymentMethod::cashFlags($this->companyId);
         $names = PaymentMethod::allNames($this->companyId);
         $methodName = fn (string $code) => $names[$code] ?? PaymentMethod::label($code, $this->companyId);
+        $setting = \App\Models\CompanySetting::current($this->companyId);
+        $drawer = CashSession::foreignCashMethods($this->companyId);
 
         return [
             'count'    => $count,
             'limit'    => self::LIST_LIMIT,
-            'sessions' => $sessions->map(function (CashSession $s) use ($movements, $users, $flags, $methodName) {
+            'sessions' => $sessions->map(function (CashSession $s) use ($movements, $users, $flags, $methodName, $setting, $drawer) {
                 // Un cierre nuevo trae su foto por forma de pago; el resto se calcula de los movimientos.
                 if (!$s->isOpen() && is_array($s->method_totals)) {
                     $rows = $s->method_totals;
@@ -332,13 +334,18 @@ class FinanceReport
                     $rows = [];
                     foreach ($movements->get($s->id, collect()) as $m) {
                         $code = $m->payment_method ?: PaymentMethod::CASH_CODE;
-                        $rows[$code] ??= ['method' => $methodName($code), 'cash' => PaymentMethod::countsAsCash($code, $flags), 'in' => 0.0, 'out' => 0.0];
+                        $rows[$code] ??= ['code' => $code, 'method' => $methodName($code), 'cash' => PaymentMethod::countsAsCash($code, $flags), 'in' => 0.0, 'out' => 0.0, 'fx' => null];
                         $rows[$code][$m->type === 'ingreso' ? 'in' : 'out'] += (float) $m->total;
+                        if ($m->fx_currency) {
+                            $rows[$code]['fx'] ??= ['currency' => $m->fx_currency, 'symbol' => $setting->symbolFor($m->fx_currency), 'net' => 0.0];
+                            $rows[$code]['fx']['net'] += ($m->type === 'ingreso' ? 1 : -1) * (float) $m->fx_total;
+                        }
                     }
                     $rows = array_values(array_map(fn ($r) => $r + ['net' => $r['in'] - $r['out']], $rows));
                 }
                 $cash = array_filter($rows, fn ($r) => $r['cash']);
-                $other = array_filter($rows, fn ($r) => !$r['cash']);
+                // El efectivo en otra moneda va a su propio cajón (abajo, por moneda), no a «otros medios».
+                $other = array_filter($rows, fn ($r) => !$r['cash'] && !isset($drawer[$r['code'] ?? '']));
                 $cashIn = array_sum(array_column($cash, 'in'));
                 $cashOut = array_sum(array_column($cash, 'out'));
                 $othersNet = array_sum(array_column($other, 'net'));
@@ -361,13 +368,16 @@ class FinanceReport
                     'cash_out'   => round($cashOut, 2),
                     'others_net' => round($othersNet, 2),
                     'others'     => collect($other)->filter(fn ($r) => abs($r['net']) >= 0.005)
-                        ->map(fn ($r) => ['method' => $r['method'], 'amount' => round($r['net'], 2)])->values()->all(),
+                        ->map(fn ($r) => ['method' => $r['method'], 'amount' => round($r['net'], 2),
+                            'fx' => !empty($r['fx']) ? ['currency' => $r['fx']['currency'], 'symbol' => $r['fx']['symbol'], 'amount' => round($r['fx']['net'], 2)] : null])->values()->all(),
                     'legacy'     => $legacy,
                     // El arqueo guardado manda: es lo que se vio y firmó al cerrar.
                     'expected'   => round($closed && $s->expected_amount !== null ? (float) $s->expected_amount : $opening + $cashIn - $cashOut, 2),
                     'count'      => $s->closing_count,
                     'counted'    => $s->closing_amount !== null ? round((float) $s->closing_amount, 2) : null,
                     'difference' => $s->difference !== null ? round((float) $s->difference, 2) : null,
+                    // Multimoneda: el cajón de cada moneda adicional (esperado, contado y diferencia en esa moneda).
+                    'currencies' => $legacy ? [] : array_values($s->foreignCash()),
                 ];
             })->values()->all(),
         ];

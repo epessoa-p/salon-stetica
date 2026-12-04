@@ -14,6 +14,7 @@ class AccountMovement extends Model
     protected $fillable = [
         'company_id', 'financial_account_id', 'type', 'direction', 'amount', 'concept', 'category',
         'movement_date', 'reference', 'cash_movement_id', 'counterpart_movement_id', 'voided_at', 'voided_by', 'created_by',
+        'fx_currency', 'fx_rate', 'fx_amount',
     ];
 
     protected $casts = [

@@ -186,11 +186,23 @@
                             </span>
                         </div>
                     @endif
+                    @foreach($s['currencies'] ?? [] as $fc)
+                        <div class="small mt-2 border-top pt-1">
+                            <div class="d-flex justify-content-between fw-semibold"><span>Efectivo en {{ $fc['currency'] }}</span><span>{{ $fc['symbol'] }} {{ number_format($fc['expected'], 2) }}</span></div>
+                            @if($fc['counted'] !== null)
+                                <div class="d-flex justify-content-between"><span>Contado · diferencia</span>
+                                    <span class="{{ abs((float) $fc['difference']) < 0.005 ? 'text-success' : 'text-danger' }}">{{ $fc['symbol'] }} {{ number_format($fc['counted'], 2) }} · {{ abs((float) $fc['difference']) < 0.005 ? 'exacto' : ($fc['difference'] > 0 ? 'sobran ' : 'faltan ') . number_format(abs($fc['difference']), 2) }}</span>
+                                </div>
+                            @elseif($s['status'] === 'closed')
+                                <div class="text-muted">Sin contar</div>
+                            @endif
+                        </div>
+                    @endforeach
                     @if(!empty($s['others']))
                         @if(!empty($s['count']))
                             <div class="small text-muted mt-2">Conteo: {{ collect($s['count'])->map(fn ($c) => $c['qty'] . ' × ' . rtrim(rtrim(number_format((float) $c['value'], 2), '0'), '.'))->implode(' · ') }}</div>
                         @endif
-                        <div class="small text-muted mt-2">Otros medios{{ $s['legacy'] ? '' : ' (no se cuentan)' }}: {{ collect($s['others'])->map(fn ($o) => $o['method'] . ' ' . $money($o['amount']))->implode(' · ') }}</div>
+                        <div class="small text-muted mt-2">Otros medios{{ $s['legacy'] ? '' : ' (no se cuentan)' }}: {{ collect($s['others'])->map(fn ($o) => $o['method'] . ' ' . $money($o['amount']) . (!empty($o['fx']) ? ' (' . $o['fx']['symbol'] . ' ' . number_format($o['fx']['amount'], 2) . ')' : ''))->implode(' · ') }}</div>
                     @endif
                 </div></div>
             </div>

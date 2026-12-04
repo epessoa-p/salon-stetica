@@ -53,7 +53,18 @@
             <div class="text-muted small">Profesional principal</div><div class="fw-semibold">{{ $sale->specialist?->full_name ?? '—' }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">Método de pago</div><div class="fw-semibold">{{ \App\Models\PaymentMethod::label($sale->payment_method) }}</div>
+            <div class="text-muted small">Método de pago</div>
+            @php $paySummary = $sale->paymentSummary(); @endphp
+            @if(count($paySummary) > 1 || collect($paySummary)->contains(fn ($p) => $p['currency']))
+                @foreach($paySummary as $p)
+                    <div class="{{ $p['kind'] === 'vuelto' ? 'small text-muted' : 'fw-semibold' }}">
+                        {{ $p['kind'] === 'vuelto' ? 'Vuelto · ' : '' }}{{ $p['method'] }}: {{ $p['symbol'] }} {{ number_format($p['amount'], 2) }}
+                        @if($p['currency'])<div class="small text-muted fw-normal">= {{ $setting->money($p['base']) }} · {{ $p['rate_label'] }}</div>@endif
+                    </div>
+                @endforeach
+            @else
+                <div class="fw-semibold">{{ \App\Models\PaymentMethod::label($sale->payment_method) }}</div>
+            @endif
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
             <div class="text-muted small">Caja</div><div class="fw-semibold">{{ $sale->session?->register?->name ?? '—' }}</div>
@@ -210,7 +221,15 @@
     <div class="t-row t-strong t-big"><span>TOTAL</span><span>{{ $setting->money($sale->total) }}</span></div>
     @if((float) $sale->tip > 0)<div class="t-row"><span>Propina</span><span>{{ number_format($sale->tip, 2) }}</span></div>@endif
     @if((float) $sale->credit_applied > 0)<div class="t-row"><span>Saldo a favor</span><span>−{{ number_format($sale->credit_applied, 2) }}</span></div>@endif
-    <div>Pago: {{ \App\Models\PaymentMethod::label($sale->payment_method) }}</div>
+    @php $ticketPays = $sale->paymentSummary(); @endphp
+    @if(count($ticketPays) > 1 || collect($ticketPays)->contains(fn ($p) => $p['currency']))
+        @foreach($ticketPays as $p)
+            <div class="t-row"><span>{{ $p['kind'] === 'vuelto' ? 'Vuelto · ' : '' }}{{ $p['method'] }}</span><span>{{ $p['symbol'] }} {{ number_format($p['amount'], 2) }}</span></div>
+            @if($p['currency'])<div class="t-row"><span>&nbsp;&nbsp;{{ $p['rate_label'] }}</span><span>= {{ number_format($p['base'], 2) }}</span></div>@endif
+        @endforeach
+    @else
+        <div>Pago: {{ \App\Models\PaymentMethod::label($sale->payment_method) }}</div>
+    @endif
     @if($sale->on_credit && $sale->receivable)<div class="t-row"><span>A CRÉDITO · saldo</span><span>{{ number_format($sale->receivable->balance(), 2) }}</span></div><div>Vence: {{ $sale->receivable->due_date->format('d/m/Y') }}</div>@endif
     @if($sale->loyalty_points_earned > 0 && !$sale->isVoided())<div>Puntos ganados: {{ $sale->loyalty_points_earned }}</div>@endif
     <div class="t-sep"></div>

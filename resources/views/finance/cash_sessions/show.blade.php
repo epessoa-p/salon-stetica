@@ -13,6 +13,8 @@
     $setting = \App\Models\CompanySetting::current($session->register?->company_id);
     $byCount = $setting->countsByDenomination();
     $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
+    // Multimoneda: el cajón de cada moneda adicional (en esa moneda).
+    $foreignCash = $legacy ? [] : $session->foreignCash();
 @endphp
 <div class="container-fluid" style="max-width: 1000px;">
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
@@ -47,6 +49,35 @@
         </div></div></div>
     </div>
 
+    @if(!empty($foreignCash))
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h6 class="fw-bold mb-1"><i class="bi bi-currency-exchange"></i> Efectivo en otras monedas</h6>
+                <p class="small text-muted mb-2">Cada moneda tiene su propio cajón: se cuenta aparte, en esa moneda.</p>
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Moneda</th><th class="text-end">Fondo</th><th class="text-end">Entradas</th><th class="text-end">Salidas</th><th class="text-end">Esperado</th>@if($session->status === 'closed')<th class="text-end">Contado</th><th class="text-end">Diferencia</th>@endif</tr></thead>
+                    <tbody>
+                        @foreach($foreignCash as $c => $r)
+                            <tr>
+                                <td class="fw-semibold">{{ $c }}</td>
+                                <td class="text-end">{{ $r['symbol'] }} {{ number_format($r['opening'], 2) }}</td>
+                                <td class="text-end text-success">+{{ number_format($r['in'], 2) }}</td>
+                                <td class="text-end text-danger">-{{ number_format($r['out'], 2) }}</td>
+                                <td class="text-end fw-semibold">{{ $r['symbol'] }} {{ number_format($r['expected'], 2) }}</td>
+                                @if($session->status === 'closed')
+                                    <td class="text-end">{{ $r['counted'] === null ? '—' : $r['symbol'] . ' ' . number_format($r['counted'], 2) }}</td>
+                                    <td class="text-end fw-semibold {{ $r['difference'] === null ? '' : (abs($r['difference']) < 0.01 ? 'text-success' : 'text-danger') }}">
+                                        {{ $r['difference'] === null ? 'sin contar' : (abs($r['difference']) < 0.01 ? 'cuadra' : ($r['difference'] > 0 ? 'sobran ' : 'faltan ') . number_format(abs($r['difference']), 2)) }}
+                                    </td>
+                                @endif
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
+
     @if(!empty($others))
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-body">
@@ -56,7 +87,7 @@
                     <thead><tr><th>Forma</th><th class="text-end">Ingresos</th><th class="text-end">Egresos</th><th class="text-end">Neto</th></tr></thead>
                     <tbody>
                         @foreach($others as $o)
-                            <tr><td>{{ $o['method'] }}@if(!empty($o['account']))<span class="text-muted small"> → {{ $o['account'] }}</span>@endif</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}</td></tr>
+                            <tr><td>{{ $o['method'] }}@if(!empty($o['account']))<span class="text-muted small"> → {{ $o['account'] }}</span>@endif</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}@if(!empty($o['fx']))<div class="small text-muted fw-normal">{{ $o['fx']['symbol'] }} {{ number_format($o['fx']['net'], 2) }}</div>@endif</td></tr>
                         @endforeach
                     </tbody>
                     <tfoot><tr><th>Total</th><th></th><th></th><th class="text-end">{{ number_format(array_sum(array_column($others, 'net')), 2) }}</th></tr></tfoot>
@@ -94,6 +125,7 @@
                                         <td>{{ \App\Models\PaymentMethod::label($m->payment_method) }}</td>
                                         <td class="text-end pe-3 fw-semibold {{ $m->type === 'ingreso' ? 'text-success' : 'text-danger' }}">
                                             {{ $m->type === 'ingreso' ? '+' : '-' }}{{ number_format($m->amount, 2) }}
+                                            @if($m->fx_currency)<div class="small text-muted fw-normal">{{ $setting->symbolFor($m->fx_currency) }} {{ number_format((float) $m->fx_amount, 2) }}</div>@endif
                                         </td>
                                     </tr>
                                 @empty
@@ -185,6 +217,15 @@
                                     <small class="text-muted">Solo el efectivo: las demás formas de pago no se cuentan.</small>
                                 @endif
                             </div>
+                            @foreach($foreignCash as $c => $r)
+                                <div class="mb-2">
+                                    <label class="form-label small mb-1">Efectivo contado en {{ $c }} <span class="text-muted">· esperado {{ $r['symbol'] }} {{ number_format($r['expected'], 2) }}</span></label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">{{ $r['symbol'] }}</span>
+                                        <input type="number" step="0.01" min="0" name="foreign[{{ $c }}]" class="form-control no-uppercase text-end" value="{{ old('foreign.' . $c, number_format($r['expected'], 2, '.', '')) }}" required>
+                                    </div>
+                                </div>
+                            @endforeach
 <div class="mb-3">
                                 <label class="form-label small">Notas de cierre</label>
                                 <textarea name="notes" rows="2" class="form-control"></textarea>

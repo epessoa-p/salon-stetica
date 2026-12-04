@@ -47,6 +47,8 @@ class CashSessionController extends Controller
             'registers' => Caja::where('company_id', $companyId)->where('active', true)
                 ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->where('branch_id', $b))->orderBy('name')->get(),
             'openRegisterIds' => $this->openRegisterIds($companyId),
+            // Monedas adicionales que se cobran en efectivo: se abre con un fondo de cada una.
+            'drawerCurrencies' => CashSession::drawerCurrenciesFor($companyId),
         ]);
     }
 
@@ -61,6 +63,8 @@ class CashSessionController extends Controller
         $validated = $request->validate([
             'cash_register_id' => ['required', 'exists:cash_registers,id'],
             'opening_amount'   => ['required', 'numeric', 'min:0'],
+            'opening_amounts'  => ['nullable', 'array'],
+            'opening_amounts.*' => ['nullable', 'numeric', 'min:0'],
             'notes'            => ['nullable', 'string'],
         ]);
 
@@ -76,6 +80,7 @@ class CashSessionController extends Controller
             'cash_register_id' => $register->id,
             'personal_id'      => auth()->user()->personal?->id,
             'opening_amount'   => $validated['opening_amount'],
+            'opening_amounts'  => self::openingAmounts($companyId, $validated['opening_amounts'] ?? []),
             'status'           => 'open',
             'opened_at'        => now(),
             'notes'            => $validated['notes'] ?? null,
@@ -136,15 +141,29 @@ class CashSessionController extends Controller
         $validated = $request->validate([
             'closing_amount' => [$byCount ? 'nullable' : 'required', 'numeric', 'min:0'],
             'count'          => ['nullable', 'array'],
+            'foreign'        => ['nullable', 'array'],
+            'foreign.*'      => ['required', 'numeric', 'min:0'],
             'notes'          => ['nullable', 'string'],
-        ], ['closing_amount.required' => 'Indica cuánto efectivo contaste.']);
+        ], [
+            'closing_amount.required' => 'Indica cuánto efectivo contaste.',
+            'foreign.*.required'      => 'Indica cuánto contaste de cada moneda.',
+        ]);
+
+        // Cada moneda adicional del cajón se cuenta aparte.
+        $foreign = [];
+        foreach (array_keys($cashSession->foreignCash()) as $c) {
+            if (!isset($validated['foreign'][$c])) {
+                return back()->withInput()->withErrors(['foreign' => 'Indica cuánto contaste en ' . $c . '.']);
+            }
+            $foreign[$c] = ['counted' => (float) $validated['foreign'][$c]];
+        }
 
         // Por billetes y monedas el total sale del conteo, no de lo que diga el formulario.
         [$counted, $count] = $byCount
             ? $setting->countTotal(collect($validated['count'] ?? [])->map(fn ($qty, $value) => ['value' => $value, 'qty' => $qty === null || $qty === '' ? 0 : $qty])->values()->all())
             : [(float) $validated['closing_amount'], null];
 
-        if (!\App\Models\CashSession::closeWithCount($cashSession->id, $counted, $validated['notes'] ?? null, $count)) {
+        if (!\App\Models\CashSession::closeWithCount($cashSession->id, $counted, $validated['notes'] ?? null, $count, $foreign)) {
             return back()->withErrors(['error' => 'La caja ya está cerrada.']);
         }
 
@@ -152,6 +171,17 @@ class CashSessionController extends Controller
     }
 
     // ---- Helpers ----
+
+    /** Fondo de cada moneda adicional que se cobra en efectivo (las demás se ignoran). Null si no hay ninguna. */
+    public static function openingAmounts(int $companyId, array $input): ?array
+    {
+        $out = [];
+        foreach (array_keys(CashSession::drawerCurrenciesFor($companyId)) as $c) {
+            $out[$c] = round((float) ($input[$c] ?? 0), 2);
+        }
+
+        return $out ?: null;
+    }
 
     protected function companyId(): ?int
     {

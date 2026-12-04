@@ -48,6 +48,9 @@
                         <div class="card-body">
                             <div class="text-muted small"><i class="bi {{ $icon }} {{ $color }}"></i> {{ $label }}</div>
                             <div class="fs-5 fw-bold">{{ $setting->money($value) }}</div>
+                            @if($label === 'Pendiente de pago' && collect($pendingByCurrency ?? [])->contains(fn ($c) => $c['currency']))
+                                <div class="small text-muted">{{ collect($pendingByCurrency)->map(fn ($c) => $c['symbol'] . ' ' . number_format($c['amount'], 2))->implode(' · ') }}</div>
+                            @endif
                         </div>
                     </div>
                 </div>

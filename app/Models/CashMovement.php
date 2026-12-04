@@ -17,6 +17,8 @@ class CashMovement extends Model
         'company_id', 'branch_id', 'number', 'cash_session_id', 'financial_account_id', 'type', 'amount', 'concept', 'category',
         'expense_category_id', 'movement_date', 'payment_method', 'reference', 'notes', 'supplier_id', 'personal_id', 'created_by',
         'cancelled_at', 'cancelled_by', 'cancel_reason',
+        // Multimoneda: moneda real, cambio usado y monto en esa moneda (amount sigue en la base).
+        'fx_currency', 'fx_rate', 'fx_amount',
     ];
 
     protected $casts = [
@@ -87,6 +89,9 @@ class CashMovement extends Model
             'movement_date'        => $this->movement_date ?? today(),
             'reference'            => $this->reference,
             'cash_movement_id'     => $this->id,
+            'fx_currency'          => $this->fx_currency,
+            'fx_rate'              => $this->fx_rate,
+            'fx_amount'            => $this->fx_amount,
             'created_by'           => $this->created_by ?? auth()->id(),
         ]);
     }

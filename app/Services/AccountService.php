@@ -410,6 +410,10 @@ class AccountService
             'supplier_id'          => $data['supplier_id'] ?? null,
             'personal_id'          => $data['personal_id'] ?? null,
             'created_by'           => $data['created_by'] ?? auth()->id(),
+            // Multimoneda: moneda real del dinero (amount sigue en la base).
+            'fx_currency'          => $data['fx_currency'] ?? null,
+            'fx_rate'              => $data['fx_rate'] ?? null,
+            'fx_amount'            => $data['fx_amount'] ?? null,
         ]);
     }
 
@@ -427,6 +431,9 @@ class AccountService
             'reference'            => $data['reference'] ?? null,
             'cash_movement_id'     => $cashMovementId,
             'created_by'           => $data['created_by'] ?? auth()->id(),
+            'fx_currency'          => $data['fx_currency'] ?? null,
+            'fx_rate'              => $data['fx_rate'] ?? null,
+            'fx_amount'            => $data['fx_amount'] ?? null,
         ]);
     }
 }

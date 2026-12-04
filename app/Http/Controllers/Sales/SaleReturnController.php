@@ -89,7 +89,9 @@ class SaleReturnController extends Controller
             'sale'           => $sale,
             'lines'          => $lines,
             'setting'        => CompanySetting::current($companyId),
-            'paymentMethods' => PaymentMethod::optionsFor($companyId),
+            // Con su moneda: una forma de otra moneda devuelve con el cambio de hoy.
+            'paymentMethods' => collect(PaymentMethod::optionsWithCurrency($companyId))
+                ->map(fn ($m) => $m['name'] . ($m['currency'] ? ' (' . $m['currency'] . ', al cambio de hoy)' : ''))->all(),
             'openSessions'   => CashSession::with('register')->where('status', 'open')
                 ->whereHas('register', fn ($q) => $q->where('company_id', $companyId))->get(),
             'cashRefundable' => $this->returns->cashRefundable($sale),
@@ -105,7 +107,7 @@ class SaleReturnController extends Controller
             'reason'                 => ['required', 'string', 'max:255'],
             'notes'                  => ['nullable', 'string', 'max:2000'],
             'refund_method'          => ['required', Rule::in(array_keys(SaleReturn::REFUND_METHODS))],
-            'payment_method'         => ['nullable', 'string', Rule::in(array_keys(PaymentMethod::optionsFor($sale->company_id)))],
+            'payment_method'         => ['nullable', 'string', Rule::in(array_keys(PaymentMethod::optionsWithCurrency($sale->company_id)))],
             'cash_session_id'        => ['nullable', 'integer'],
             'items'                  => ['required', 'array'],
             'items.*.sale_detail_id' => ['required', 'integer'],

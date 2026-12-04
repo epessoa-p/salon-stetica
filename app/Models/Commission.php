@@ -24,6 +24,8 @@ class Commission extends Model
         'company_id', 'personal_id', 'sale_id', 'sale_detail_id', 'rule_id', 'settlement_id',
         'reverses_id', 'base', 'calc_type', 'calc_value', 'accrued_at', 'amount', 'rate',
         'status', 'paid_at', 'paid_by', 'period_start', 'period_end', 'notes', 'created_by',
+        // Multimoneda: la parte que se paga en otra moneda (amount sigue en la base).
+        'fx_currency', 'fx_rate', 'fx_amount',
     ];
 
     protected $casts = [

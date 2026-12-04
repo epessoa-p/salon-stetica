@@ -203,6 +203,27 @@ class CompanySetting extends Model
         return $list;
     }
 
+    /** Billetes y monedas de una moneda: la base usa la lista del salón; otra, la del catálogo (USDT no tiene). */
+    public function denominationsFor(?string $currency): array
+    {
+        if (!$currency || $this->isBaseCurrency($currency)) {
+            return $this->denominations();
+        }
+
+        // Una moneda solo de cobro (USDT) no tiene billetes: se cuenta con un monto.
+        $catalog = Currency::catalog()->get(strtoupper($currency));
+        $groups = $catalog && !$catalog->can_be_base ? [] : self::defaultDenominationsFor($currency);
+        $list = [];
+        foreach (['billete', 'moneda'] as $kind) {
+            foreach ($groups[$kind] ?? [] as $value) {
+                $list[] = ['value' => round((float) $value, 2), 'kind' => $kind];
+            }
+        }
+        usort($list, fn ($a, $b) => $b['value'] <=> $a['value']);
+
+        return $list;
+    }
+
     public function countsByDenomination(): bool
     {
         return $this->cash_close_mode === 'denominaciones';
@@ -214,10 +235,10 @@ class CompanySetting extends Model
      *
      * @throws \Illuminate\Validation\ValidationException
      */
-    public function countTotal(array $count): array
+    public function countTotal(array $count, ?string $currency = null): array
     {
         $allowed = [];
-        foreach ($this->denominations() as $d) {
+        foreach ($this->denominationsFor($currency) as $d) {
             $allowed[(int) round($d['value'] * 100)] = $d;
         }
 

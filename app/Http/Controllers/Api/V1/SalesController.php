@@ -50,6 +50,9 @@ class SalesController extends ApiController
             'payment_methods'   => $pos->paymentMethods($company->id),
             'cash_sessions'     => $this->openSessions(),
             'require_cash'      => (bool) $setting->require_cash_session,
+            // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
+            'multi_currency'    => $setting->isMultiCurrency(),
+            'can_edit_rates'    => $this->can('exchange_rates.edit'),
             'features'          => [
                 'coupons'        => $company->planAllows('marketing'),
                 'loyalty'        => $company->planAllows('loyalty'),
@@ -241,6 +244,8 @@ class SalesController extends ApiController
             'cash'      => $sale->session?->register?->name,
             'notes'     => $sale->notes,
             'currency'  => CompanySetting::current($sale->company_id)->currency_symbol,
+            // Cada pago en su moneda, con su equivalente y el cambio usado; el vuelto aparte.
+            'payments'  => $sale->paymentSummary(),
             'items'     => $sale->items->map(fn ($i) => [
                 'description' => $i->description,
                 'quantity'    => (float) $i->quantity,

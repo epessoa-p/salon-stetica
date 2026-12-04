@@ -18,6 +18,9 @@
         'openSessions'     => $openSessions->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name ?? 'Caja'])->values(),
         'defaultPrincipal' => $defaultPrincipal,
         'currency'         => $setting->currency_symbol,
+        // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
+        'multi'            => $setting->isMultiCurrency(),
+        'canEditRates'     => auth()->user()->is_super_admin || auth()->user()->hasPermissionInCompany('exchange_rates.edit', auth()->user()->getCurrentCompany()),
         'taxLabel'         => $setting->tax_label,
         'taxRate'          => (float) $setting->tax_rate,
         'taxIncluded'      => (bool) $setting->tax_included,
@@ -36,6 +39,7 @@
             'storeClient' => route('sales.pos.clients.store'),
             'cashOpen'    => route('cash-sessions.create'),
             'quoteStore'  => $canQuote ? route('quotes.store') : null,
+            'rateStore'   => route('exchange-rates.store'),
         ],
         // Si el cobro falla, el carrito se reconstruye con lo enviado; si se
         // viene de una cotización, con sus líneas.
@@ -45,6 +49,8 @@
             'client_name'     => old('client_name'),
             'personal_id'     => old('personal_id'),
             'payment_method'  => old('payment_method'),
+            'payments'        => old('payments'),
+            'change_method'   => old('change_method'),
             'cash_session_id' => old('cash_session_id'),
             'branch_id'       => old('branch_id'),
             'global_discount' => old('global_discount'),
@@ -198,6 +204,8 @@
                 <div class="pos-block">
                     <div class="pos-block-title"><i class="bi bi-wallet2"></i> Forma de pago</div>
                     <div class="pos-pay" id="pos-pay"></div>
+                    {{-- Multimoneda: líneas de pago, lo que falta, el vuelto y el tipo de cambio de hoy. --}}
+                    <div class="pos-multi d-none" id="pos-multi"></div>
                     <div class="pos-cash d-none" id="pos-cash">
                         <div class="d-flex gap-2 align-items-center">
                             <label for="pos-received" class="small text-muted text-nowrap mb-0">Recibido</label>
@@ -474,6 +482,19 @@
     .pos-quick { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .4rem; }
     .pos-quick button { border: 1px solid #e5e7eb; background: #f9fafb; border-radius: 6px; font-size: .75rem; padding: .15rem .5rem; }
     .pos-change { margin-top: .45rem; font-weight: 700; font-size: .95rem; }
+
+    /* Pago en varias monedas */
+    .pos-multi { margin-top: .6rem; }
+    .pos-pline { display: grid; grid-template-columns: 1.1fr 1fr auto; gap: .35rem; align-items: center; margin-bottom: .35rem; }
+    .pos-pline .eq { grid-column: 1 / -1; font-size: .72rem; color: #6b7280; margin-top: -.2rem; padding-left: .2rem; }
+    .pos-pline .btn-x { border: 0; background: transparent; color: #9ca3af; padding: 0 .25rem; }
+    .pos-pline .btn-x:hover { color: #dc2626; }
+    .pos-multi-sum { border-radius: 8px; padding: .45rem .6rem; font-size: .85rem; font-weight: 700; margin-top: .35rem; }
+    .pos-multi-sum.ok { background: #ecfdf3; color: #146c43; }
+    .pos-multi-sum.due { background: #fef2f2; color: #b91c1c; }
+    .pos-multi-sum.change { background: #eff6ff; color: #1d4ed8; }
+    .pos-rate { border: 1px dashed #f59e0b; background: #fffbeb; border-radius: 8px; padding: .5rem .6rem; margin-top: .45rem; font-size: .8rem; }
+    .pos-equiv { font-size: .78rem; color: #6b7280; text-align: right; margin-top: .15rem; }
 
     .pos-checkout { padding: .75rem 1rem 1rem; position: sticky; bottom: 0; background: #fff; border-top: 1px solid #f1f2f4; }
     .pos-errors { list-style: none; padding: .45rem .6rem; margin: 0 0 .5rem; background: #fef2f2; border-radius: 6px; color: #b91c1c; font-size: .78rem; }

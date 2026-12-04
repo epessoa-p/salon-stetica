@@ -16,6 +16,7 @@ class ReceivablePayment extends Model
     protected $fillable = [
         'company_id', 'receivable_id', 'client_id', 'receipt_number', 'amount', 'payment_method',
         'cash_session_id', 'cash_movement_id', 'paid_at', 'notes', 'created_by',
+        'fx_currency', 'fx_rate', 'fx_amount',
     ];
 
     protected $casts = [

@@ -21,7 +21,13 @@
                     <div class="small text-muted">{{ $row['count'] }} {{ $row['count'] === 1 ? 'comisión' : 'comisiones' }} · desde el {{ \Illuminate\Support\Carbon::parse($row['since'])->format('d/m/Y') }}</div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold text-warning-emphasis">{{ $setting->money($row['total']) }}</span>
+                    @php $rowCur = $row['currencies'] ?? []; @endphp
+                    @if(count($rowCur) > 1 || collect($rowCur)->contains(fn ($c) => $c['currency']))
+                        {{-- Multimoneda: lo que se le debe en cada moneda. --}}
+                        <span class="fw-semibold text-warning-emphasis text-end">{{ collect($rowCur)->map(fn ($c) => $c['symbol'] . ' ' . number_format($c['amount'], 2))->implode(' · ') }}</span>
+                    @else
+                        <span class="fw-semibold text-warning-emphasis">{{ $setting->money($row['total']) }}</span>
+                    @endif
                     @if($canPay)
                         <a href="{{ route('commissions.index', ['personal_id' => $row['personal_id'], 'from' => $row['since'], 'to' => today()->toDateString()]) }}" class="btn btn-sm btn-warning">Pagar</a>
                     @endif

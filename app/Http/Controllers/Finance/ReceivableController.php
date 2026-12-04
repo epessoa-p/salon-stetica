@@ -75,7 +75,8 @@ class ReceivableController extends Controller
                 ->selectRaw('receipt_number, MIN(paid_at) AS paid_at, SUM(amount) AS amount, MIN(payment_method) AS payment_method, MAX(deleted_at) AS deleted_at')
                 ->groupBy('receipt_number')->orderByDesc('paid_at')->limit(20)->get(),
             'setting'        => CompanySetting::current($companyId),
-            'paymentMethods' => PaymentMethod::optionsFor($companyId),
+            // Con su moneda y el cambio de hoy, para mostrar cuánto se recibe en esa moneda.
+            'paymentMethods' => \App\Support\Fx::methodsWithRates($companyId),
             'openSessions'   => CashSession::with('register')->where('status', 'open')
                 ->whereHas('register', fn ($q) => $q->where('company_id', $companyId))->get(),
         ]);
@@ -86,7 +87,7 @@ class ReceivableController extends Controller
         $this->authorizeClient($client);
         $data = $request->validate([
             'amount'          => ['required', 'numeric', 'min:0.01'],
-            'payment_method'  => ['required', Rule::in(array_keys(PaymentMethod::optionsFor($client->company_id)))],
+            'payment_method'  => ['required', Rule::in(array_keys(\App\Support\Fx::methodsWithRates($client->company_id)))],
             'cash_session_id' => ['nullable', 'integer'],
             'receivable_id'   => ['nullable', 'integer'],
             'notes'           => ['nullable', 'string', 'max:255'],

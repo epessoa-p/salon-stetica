@@ -210,7 +210,27 @@ class SaleController extends Controller
         if ($refunds && !($session && $session->isOpen())) {
             $session = $this->openSessionForRefund($sale);
         }
-        if ($session && $session->isOpen()) {
+        $payments = $sale->payments()->where('kind', \App\Models\SalePayment::KIND_PAYMENT)->get();
+        if ($session && $session->isOpen() && $payments->isNotEmpty()) {
+            // Cada pago vuelve en su forma, en su moneda y al cambio con que se cobró.
+            $tipBack = !$sale->tip_settlement_id;
+            foreach ($payments as $p) {
+                $tip = $tipBack ? (float) $p->tip : 0.0;
+                $salePart = round((float) $p->amount - (float) $p->tip, 2);
+                $fxFor = fn (float $base) => $p->fx_currency ? [
+                    'fx_currency' => $p->fx_currency,
+                    'fx_rate'     => $p->fx_rate,
+                    'fx_amount'   => (float) $p->amount > 0 ? round((float) $p->fx_amount * $base / (float) $p->amount, 2) : 0.0,
+                ] : [];
+                $base = ['payment_method' => $p->payment_method, 'reference' => (string) $sale->id, 'created_by' => auth()->id()];
+                if ($salePart > 0) {
+                    $session->movements()->create(['type' => 'egreso', 'amount' => $salePart, 'concept' => 'Anulación venta ' . $sale->sale_number] + $fxFor($salePart) + $base);
+                }
+                if ($tip > 0) {
+                    $session->movements()->create(['type' => 'egreso', 'amount' => $tip, 'concept' => 'Anulación propina venta ' . $sale->sale_number, 'category' => 'Propinas'] + $fxFor($tip) + $base);
+                }
+            }
+        } elseif ($session && $session->isOpen()) {
             // Sale de caja solo lo que entró en dinero (lo pagado con saldo
             // vuelve como saldo; lo fiado nunca entró).
             if ($sale->paidInMoney() > 0) {

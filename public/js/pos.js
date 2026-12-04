@@ -42,6 +42,9 @@
         dueDays: C.creditDays || 30,
         tip: 0,
         received: '',
+        // Multimoneda: cada pago con su forma y su monto EN SU MONEDA ('' = lo que falta).
+        payments: [],
+        changeMethod: '',
         filter: 'all',
         search: '',
         version: 0,             // cambia con cada modificación del carrito
@@ -499,6 +502,12 @@
             html += row('Queda a crédito', money(t.pending || 0));
         }
 
+        // Lo que se cobra, en cada moneda adicional con el cambio de hoy.
+        const eq = fresh && t.payments ? (t.payments.equivalents || []).filter((e) => e.amount !== null) : [];
+        if (C.multi && eq.length) {
+            html += `<div class="pos-equiv">≈ ${eq.map((e) => esc(e.symbol) + ' ' + fmt(e.amount)).join(' · ')}</div>`;
+        }
+
         $('pos-totals-rows').innerHTML = html;
         $('pos-totals').classList.toggle('loading', !fresh && state.lines.length > 0);
         // Lo que se cobra ahora (a crédito, solo el anticipo).
@@ -513,7 +522,98 @@
                 <i class="bi ${esc(m.icon)}"></i><span>${esc(m.name)}</span>
             </button>`).join('');
         const method = C.paymentMethods.find((m) => m.code === state.payment);
-        $('pos-cash').classList.toggle('d-none', !(method && method.cash));
+        $('pos-cash').classList.toggle('d-none', C.multi || !(method && method.cash));
+        $('pos-multi').classList.toggle('d-none', !C.multi);
+        if (C.multi) renderMultiRows();
+    }
+
+    // ------------------------------------------------------------------
+    //  Pago en varias monedas
+    // ------------------------------------------------------------------
+    const methodOf = (code) => C.paymentMethods.find((m) => m.code === code) || { code, name: code, symbol: C.currency, cash: false };
+
+    /** Estructura de las líneas (se redibuja solo al agregar, quitar o cambiar de forma). */
+    function renderMultiRows() {
+        if (!state.payments.length && state.payment) state.payments = [{ method: state.payment, amount: '' }];
+        const options = (sel) => C.paymentMethods.map((m) =>
+            `<option value="${esc(m.code)}" ${m.code === sel ? 'selected' : ''}>${esc(m.name)}${m.currency ? ' (' + esc(m.currency) + ')' : ''}</option>`).join('');
+
+        $('pos-multi').innerHTML = state.payments.map((p, i) => `
+            <div class="pos-pline" data-line="${i}">
+                <select class="form-select form-select-sm" data-pmethod="${i}">${options(p.method)}</select>
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text">${esc(methodOf(p.method).symbol)}</span>
+                    <input type="number" class="form-control text-end no-uppercase" min="0" step="0.01" data-pamount="${i}"
+                           value="${esc(p.amount)}" placeholder="${i === state.payments.length - 1 ? 'Lo que falta' : '0.00'}">
+                </div>
+                ${state.payments.length > 1 ? `<button type="button" class="btn-x" data-premove="${i}" title="Quitar este pago"><i class="bi bi-x-lg"></i></button>` : '<span></span>'}
+                <div class="eq" data-peq="${i}"></div>
+            </div>`).join('')
+            + `<button type="button" class="pos-link" data-act="add-payment">+ Agregar otro pago</button>
+               <div id="pos-multi-info"></div>`;
+        updateMultiInfo();
+    }
+
+    /** Equivalentes, lo que falta, el vuelto y el tipo de cambio que falta (tras cada cálculo). */
+    function updateMultiInfo() {
+        if (!C.multi || !$('pos-multi-info')) return;
+        const plan = quoteFresh() ? state.quote.payments : null;
+        const byIndex = {};
+        (plan ? plan.lines : []).forEach((l) => { byIndex[l.index] = l; });
+
+        state.payments.forEach((p, i) => {
+            const el = document.querySelector(`[data-peq="${i}"]`);
+            if (!el) return;
+            const l = byIndex[i];
+            el.textContent = l && l.currency ? `${l.symbol} ${fmt(l.amount)} = ${money(l.base)} · ${l.rate_label}` : '';
+            // La última línea sin monto muestra lo que se le asignó.
+            const input = document.querySelector(`[data-pamount="${i}"]`);
+            if (input && p.amount === '' && l) input.placeholder = fmt(l.amount);
+        });
+
+        let html = '';
+        if (plan && plan.charge > 0) {
+            if ((plan.missing_rates || []).length) {
+                // Lo que falta es el tipo de cambio: se confirma abajo.
+            } else if (plan.missing > 0) {
+                html += `<div class="pos-multi-sum due">Falta: ${money(plan.missing)}</div>`;
+            } else if (plan.change > 0) {
+                const cashOpts = C.paymentMethods.filter((m) => m.cash).map((m) =>
+                    `<option value="${esc(m.code)}" ${m.code === plan.change_method ? 'selected' : ''}>${esc(m.name)}</option>`).join('');
+                html += `<div class="pos-multi-sum change d-flex flex-wrap align-items-center gap-2">
+                    <span>Vuelto: ${esc(plan.change_symbol)} ${plan.change_amount === null ? '—' : fmt(plan.change_amount)}</span>
+                    <select class="form-select form-select-sm w-auto ms-auto" id="pos-change-method" title="En qué se entrega el vuelto">${cashOpts}</select>
+                </div>`;
+            } else if (plan.lines.length) {
+                html += `<div class="pos-multi-sum ok"><i class="bi bi-check-circle"></i> Pagado completo</div>`;
+            }
+            (plan.rate_cards || []).forEach((c) => {
+                html += C.canEditRates
+                    ? `<div class="pos-rate" data-rate="${esc(c.currency)}">
+                        <div class="fw-semibold mb-1"><i class="bi bi-currency-exchange"></i> Confirma el tipo de cambio de hoy</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="text-nowrap">1 ${esc(c.from)} =</span>
+                            <input type="number" class="form-control form-control-sm text-end no-uppercase" min="0" step="0.0001" data-rate-value value="${c.suggestion ?? ''}" placeholder="0.00">
+                            <span class="text-nowrap">${esc(c.to)}</span>
+                            <button type="button" class="btn btn-sm btn-warning text-nowrap" data-rate-save data-quoted="${esc(c.quoted_as)}">Confirmar</button>
+                        </div>
+                        ${c.suggestion ? '<div class="small text-muted mt-1">Sugerido: el de ayer.</div>' : ''}
+                    </div>`
+                    : `<div class="pos-rate"><i class="bi bi-currency-exchange"></i> Falta el tipo de cambio de hoy de ${esc(c.currency)}: pide a quien administra el salón que lo cargue.</div>`;
+            });
+        }
+        $('pos-multi-info').innerHTML = html;
+    }
+
+    function saveRate(box) {
+        const currency = box.dataset.rate;
+        const value = num(box.querySelector('[data-rate-value]').value);
+        const btn = box.querySelector('[data-rate-save]');
+        if (value <= 0) { alertInline('Escribe el tipo de cambio.'); return; }
+        btn.disabled = true;
+        api(C.routes.rateStore, { json: { currency, value, quoted_as: btn.dataset.quoted } })
+            .then(() => changed())
+            .catch((err) => { btn.disabled = false; alertInline(err.message); });
     }
 
     function renderCash(charge) {
@@ -587,7 +687,9 @@
             client_id: state.client ? state.client.id : null,
             client_name: state.client ? null : (state.clientName || null),
             personal_id: state.principal || null,
-            payment_method: state.payment,
+            payment_method: C.multi && state.payments.length ? state.payments[0].method : state.payment,
+            payments: C.multi ? state.payments.map((p) => ({ method: p.method, amount: p.amount === '' ? null : num(p.amount) })) : null,
+            change_method: C.multi ? (state.changeMethod || null) : null,
             cash_session_id: state.cashSession || null,
             branch_id: state.branch || null,
             global_discount: state.globalDiscount,
@@ -623,8 +725,9 @@
             if (value === null || value === undefined || value === '') return;
             fields.push(`<input type="hidden" name="${name}" value="${esc(value)}">`);
         };
-        Object.keys(data).forEach((k) => { if (k !== 'items') add(k, data[k]); });
+        Object.keys(data).forEach((k) => { if (k !== 'items' && k !== 'payments') add(k, data[k]); });
         data.items.forEach((it, i) => Object.keys(it).forEach((k) => add(`items[${i}][${k}]`, it[k])));
+        (data.payments || []).forEach((p, i) => Object.keys(p).forEach((k) => add(`payments[${i}][${k}]`, p[k])));
         $('pos-hidden').innerHTML = fields.join('');
     }
 
@@ -689,6 +792,7 @@
         renderPoints();
         renderCredit();
         renderCreditSale();
+        updateMultiInfo();
         renderCheckout();
     }
 
@@ -845,6 +949,13 @@
             const b = e.target.closest('[data-pay]');
             if (!b) return;
             state.payment = b.dataset.pay;
+            if (C.multi) {
+                state.payments = [{ method: state.payment, amount: '' }];
+                state.changeMethod = '';
+                renderPay();
+                changed();
+                return;
+            }
             renderPay();
             renderCheckout();
             const method = C.paymentMethods.find((m) => m.code === state.payment);
@@ -857,6 +968,49 @@
             state.received = b.dataset.received;
             $('pos-received').value = state.received;
             renderTotals();
+        });
+
+        // Pagos en varias monedas
+        $('pos-multi').addEventListener('input', (e) => {
+            const i = e.target.dataset.pamount;
+            if (i === undefined) return;
+            state.payments[i].amount = e.target.value;
+            changed();
+        });
+        $('pos-multi').addEventListener('change', (e) => {
+            if (e.target.dataset.pmethod !== undefined) {
+                state.payments[e.target.dataset.pmethod].method = e.target.value;
+                state.payment = state.payments[0].method;
+                renderMultiRows();
+                changed();
+            } else if (e.target.id === 'pos-change-method') {
+                state.changeMethod = e.target.value;
+                changed();
+            }
+        });
+        $('pos-multi').addEventListener('click', (e) => {
+            const remove = e.target.closest('[data-premove]');
+            if (remove) {
+                state.payments.splice(Number(remove.dataset.premove), 1);
+                renderMultiRows();
+                changed();
+                return;
+            }
+            if (e.target.closest('[data-act="add-payment"]')) {
+                // Lo que ya se asignó a las líneas sin monto queda fijo; la nueva toma lo que falta.
+                const plan = quoteFresh() ? state.quote.payments : null;
+                state.payments.forEach((p, i) => {
+                    const l = plan && plan.lines.find((x) => x.index === i);
+                    if (p.amount === '' && l) p.amount = String(l.amount);
+                });
+                const other = C.paymentMethods.find((m) => !state.payments.some((p) => p.method === m.code)) || C.paymentMethods[0];
+                state.payments.push({ method: other.code, amount: '' });
+                renderMultiRows();
+                changed();
+                return;
+            }
+            const save = e.target.closest('[data-rate-save]');
+            if (save) saveRate(save.closest('[data-rate]'));
         });
 
         // Caja y más opciones
@@ -905,6 +1059,10 @@
 
         state.principal = o.personal_id || state.principal;
         state.payment = o.payment_method || null;
+        if (Array.isArray(o.payments) && o.payments.length) {
+            state.payments = o.payments.map((p) => ({ method: p.method, amount: p.amount === null || p.amount === undefined ? '' : String(p.amount) }));
+        }
+        state.changeMethod = o.change_method || '';
         state.cashSession = o.cash_session_id || '';
         state.branch = o.branch_id || '';
         state.globalDiscount = num(o.global_discount);

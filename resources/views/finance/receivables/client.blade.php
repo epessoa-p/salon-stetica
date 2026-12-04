@@ -122,8 +122,10 @@
 
                             <label class="form-label small mb-1" for="c-method">Forma de pago</label>
                             <select name="payment_method" id="c-method" class="form-select form-select-sm mb-2">
-                                @foreach($paymentMethods as $code => $label)<option value="{{ $code }}" @selected(old('payment_method') === $code)>{{ $label }}</option>@endforeach
+                                @foreach($paymentMethods as $code => $m)<option value="{{ $code }}" @selected(old('payment_method') === $code)>{{ $m['name'] }}{{ $m['currency'] ? ' (' . $m['currency'] . ')' : '' }}</option>@endforeach
                             </select>
+                            {{-- Forma de otra moneda: cuánto se recibe en ella al cambio de hoy (el monto de arriba es la deuda, en la base). --}}
+                            <div class="small fw-semibold text-primary mb-2 d-none" id="c-fx"></div>
 
                             <label class="form-label small mb-1" for="c-session">Caja</label>
                             <select name="cash_session_id" id="c-session" class="form-select form-select-sm mb-1">
@@ -151,5 +153,26 @@
         b.addEventListener('click', function () { document.getElementById('c-amount').value = parseFloat(b.dataset.amount).toFixed(2); });
     });
     document.getElementById('collect-form')?.addEventListener('submit', function (e) { e.submitter && (e.submitter.disabled = true); });
+
+    // Multimoneda: con una forma de otra moneda, cuánto se recibe en ella al cambio de hoy.
+    (function () {
+        var methods = @json($paymentMethods ?? []);
+        var method = document.getElementById('c-method'), amount = document.getElementById('c-amount'), box = document.getElementById('c-fx');
+        if (!method || !amount || !box) return;
+        function update() {
+            var m = methods[method.value];
+            if (!m || !m.currency) { box.classList.add('d-none'); return; }
+            box.classList.remove('d-none');
+            if (!m.quoted_value) { box.className = 'small fw-semibold text-danger mb-2'; box.textContent = 'Falta el tipo de cambio de hoy de ' + m.currency + ': cárgalo en Tipos de cambio.'; return; }
+            var base = parseFloat(amount.value) || 0;
+            var fx = m.quoted_as === 'base' ? base * m.quoted_value : base / m.quoted_value;
+            box.className = 'small fw-semibold text-primary mb-2';
+            box.textContent = 'Recibes ' + m.symbol + ' ' + fx.toFixed(2) + ' · ' + m.label;
+        }
+        method.addEventListener('change', update);
+        amount.addEventListener('input', update);
+        document.querySelectorAll('[data-amount]').forEach(function (b) { b.addEventListener('click', update); });
+        update();
+    })();
 </script>
 @endpush

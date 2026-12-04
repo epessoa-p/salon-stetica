@@ -138,6 +138,17 @@
                                 <input type="number" min="1" max="365" name="receivable_default_days" class="form-control no-uppercase" value="{{ old('receivable_default_days', $setting->receivable_default_days) }}">
                                 <div class="form-text">Se propone en el punto de venta; se puede cambiar en cada venta.</div>
                             </div>
+                            @if($setting->isMultiCurrency())
+                                <div class="col-12">
+                                    <div class="form-check form-switch">
+                                        <input type="hidden" name="commission_in_payment_currency" value="0">
+                                        <input class="form-check-input" type="checkbox" name="commission_in_payment_currency" value="1" id="commission_in_payment_currency"
+                                               @checked(old('commission_in_payment_currency', $setting->commission_in_payment_currency))>
+                                        <label class="form-check-label" for="commission_in_payment_currency">Pagar la comisión en la moneda en que pagó la clienta</label>
+                                    </div>
+                                    <div class="form-text">Si la clienta pagó en bolívares, esa parte de la comisión se paga en bolívares (al cambio del cobro). Apagado, todas las comisiones se pagan en la moneda base.</div>
+                                </div>
+                            @endif
                             <div class="col-md-6">
                                 <label class="form-label small">Tolerancia de tardanza (min)</label>
                                 <input type="number" min="0" max="120" name="attendance_tolerance_minutes" class="form-control no-uppercase" value="{{ old('attendance_tolerance_minutes', $setting->attendance_tolerance_minutes) }}">

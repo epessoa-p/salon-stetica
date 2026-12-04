@@ -123,6 +123,8 @@ class ReceivableService
             }
 
             $session = $this->openSession($companyId, $sessionId);
+            // Forma de otra moneda: lo que entra en esa moneda, al cambio de hoy (la deuda sigue en la base).
+            $fx = \App\Support\Fx::forMethod($companyId, $method, $amount);
             $number = $this->nextNumber($companyId, 'REC-', ReceivablePayment::class);
 
             $movement = CashMovement::create([
@@ -136,9 +138,10 @@ class ReceivableService
                 'payment_method'  => $method,
                 'reference'       => $number,
                 'created_by'      => auth()->id(),
-            ]);
+            ] + $fx);
 
             $left = $amount;
+            $fxLeft = $fx['fx_amount'] ?? null;
             foreach ($targets as $receivable) {
                 if ($left <= 0) {
                     break;
@@ -146,6 +149,13 @@ class ReceivableService
                 $part = min($left, $receivable->balance());
                 if ($part <= 0) {
                     continue;
+                }
+                // Parte en la moneda de la forma: proporcional; la última se lleva el resto exacto.
+                $partFx = [];
+                if ($fx) {
+                    $fxPart = round($left - $part, 2) <= 0 ? $fxLeft : round($fx['fx_amount'] * $part / $amount, 2);
+                    $fxLeft = round($fxLeft - $fxPart, 2);
+                    $partFx = ['fx_currency' => $fx['fx_currency'], 'fx_rate' => $fx['fx_rate'], 'fx_amount' => $fxPart];
                 }
                 ReceivablePayment::create([
                     'company_id'       => $companyId,
@@ -159,7 +169,7 @@ class ReceivableService
                     'paid_at'          => now(),
                     'notes'            => $notes,
                     'created_by'       => auth()->id(),
-                ]);
+                ] + $partFx);
                 $receivable->update(['paid_amount' => round((float) $receivable->paid_amount + $part, 2)]);
                 $this->refreshStatus($receivable);
                 $left = round($left - $part, 2);

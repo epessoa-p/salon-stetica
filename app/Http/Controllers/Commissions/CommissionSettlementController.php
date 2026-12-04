@@ -71,6 +71,7 @@ class CommissionSettlementController extends Controller
             'from'            => ['required', 'date'],
             'to'              => ['required', 'date', 'after_or_equal:from'],
             'include_tips'    => ['nullable', 'boolean'],
+            'currency'        => ['nullable', 'string', 'max:10'],
             'notes'           => ['nullable', 'string', 'max:1000'],
         ], [
             'to.after_or_equal' => 'La fecha fin no puede ser anterior a la de inicio.',
@@ -90,6 +91,7 @@ class CommissionSettlementController extends Controller
                 $validated['notes'] ?? null,
                 auth()->user(),
                 $accountId,
+                $validated['currency'] ?? null,
             );
         } catch (DomainException $e) {
             return back()->withInput()->withErrors(['error' => $e->getMessage()]);

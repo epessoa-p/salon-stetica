@@ -66,6 +66,11 @@ class CommissionController extends Controller
             $data['detail'] = $this->detail($companyId, $personal->id, $from, $to);
             $data['tipSales'] = $this->tipSales($companyId, $personal->id, $from, $to);
             $data['pendingTotal'] = (float) $this->service->pendingCommissions($companyId, $personal->id, $from, $to)->sum('amount');
+            // Multimoneda: lo pendiente por moneda; se liquida una moneda a la vez (la base primero).
+            $data['pendingByCurrency'] = CommissionService::byCurrency($this->service->pendingCommissions($companyId, $personal->id, $from, $to)->get(), $companyId);
+            $asked = strtoupper((string) $request->input('currency'));
+            $data['payRow'] = collect($data['pendingByCurrency'])->first(fn ($r) => (string) $r['currency'] === $asked)
+                ?? collect($data['pendingByCurrency'])->first();
             $data['pendingTips'] = (float) $this->service->pendingTips($companyId, $personal->id, $from, $to)->sum('tip');
             $data['usesCash'] = true; // el pago siempre sale de una caja abierta o de una cuenta
             $data['sources'] = app(\App\Services\AccountService::class)->sourceOptions($companyId);
@@ -109,6 +114,8 @@ class CommissionController extends Controller
                 'settled' => (float) $commissions->reject->isPending()->sum('amount'),
                 'tips'    => (float) $tipSales->sum('tip'),
             ],
+            // Multimoneda: lo pendiente en cada moneda.
+            'pendingByCurrency' => CommissionService::byCurrency($commissions->filter->isPending(), $companyId),
         ]);
     }
 

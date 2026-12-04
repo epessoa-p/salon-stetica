@@ -48,6 +48,7 @@ class CheckoutService
         protected CouponService $coupons,
         protected StockService $stock,
         protected BranchResolver $branches,
+        protected PaymentPlan $paymentPlan,
     ) {
     }
 
@@ -62,7 +63,12 @@ class CheckoutService
             'personal_id'     => ['nullable', 'integer'],
             'branch_id'       => ['nullable', 'exists:branches,id'],
             'cash_session_id' => ['nullable', 'exists:cash_sessions,id'],
-            'payment_method'  => [$required, 'string', 'max:50', Rule::in(array_keys(PaymentMethod::optionsFor($companyId)))],
+            // Pago único (payment_method) o varios pagos, cada uno en la moneda de su forma.
+            'payment_method'  => [$forStore ? 'required_without:payments' : 'nullable', 'nullable', 'string', 'max:50', Rule::in(array_keys(PaymentMethod::optionsWithCurrency($companyId)))],
+            'payments'        => ['nullable', 'array', 'max:8'],
+            'payments.*.method' => ['required', 'string', 'max:50'],
+            'payments.*.amount' => ['nullable', 'numeric', 'min:0'],
+            'change_method'   => ['nullable', 'string', 'max:50'],
             'global_discount' => ['nullable', 'numeric', 'min:0'],
             'redeem_points'   => ['nullable', 'integer', 'min:0'],
             'coupon_code'     => ['nullable', 'string', 'max:40'],
@@ -356,8 +362,13 @@ class CheckoutService
             }
         }
 
+        // Cómo se paga lo que se cobra ahora (formas, monedas, vuelto).
+        $payments = $this->paymentPlan->build($companyId, $data, $onCredit ? $downPayment : $chargeAll);
+        $errors = array_merge($errors, $payments['errors']);
+
         return [
             'lines'               => $lines,
+            'payments'            => $payments,
             'subtotal'            => round($subtotal, 2),
             'line_discounts'      => round($lineDiscounts, 2),
             'global_discount'     => $globalDiscount,

@@ -204,7 +204,8 @@ class ManagementController extends ApiController
                 ->groupBy('receipt_number')->orderByDesc('paid_at')->limit(10)->get()
                 ->map(fn ($p) => ['number' => $p->receipt_number, 'paid_at' => \Illuminate\Support\Carbon::parse($p->paid_at)->toIso8601String(),
                     'amount' => round((float) $p->amount, 2), 'method' => PaymentMethod::label($p->payment_method, $company->id)])->values(),
-            'payment_methods' => collect(PaymentMethod::optionsFor($company->id))->map(fn ($label, $code) => ['code' => $code, 'name' => $label])->values(),
+            // Con su moneda y el cambio de hoy: el monto se escribe en la base y se muestra cuánto se recibe en esa moneda.
+            'payment_methods' => collect(\App\Support\Fx::methodsWithRates($company->id))->values(),
             'cash_sessions'   => CashSession::with('register')->where('status', 'open')
                 ->whereHas('register', fn ($q) => $q->where('company_id', $company->id))->get()
                 ->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name ?? 'Caja'])->values(),
@@ -221,7 +222,7 @@ class ManagementController extends ApiController
         $company = $this->company();
         $data = $request->validate([
             'amount'          => ['required', 'numeric', 'min:0.01'],
-            'payment_method'  => ['required', Rule::in(array_keys(PaymentMethod::optionsFor($company->id)))],
+            'payment_method'  => ['required', Rule::in(array_keys(\App\Support\Fx::methodsWithRates($company->id)))],
             'cash_session_id' => ['nullable', 'integer'],
             'receivable_id'   => ['nullable', 'integer'],
             'notes'           => ['nullable', 'string', 'max:255'],

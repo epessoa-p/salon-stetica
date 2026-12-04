@@ -275,6 +275,8 @@ class ExpensesController extends ApiController
             'period_start' => ['required', 'date'],
             'period_end'   => ['required', 'date', 'after_or_equal:period_start'],
             'include_tips' => ['nullable', 'boolean'],
+            // Multimoneda: la moneda que se paga (sin ella, la base: así liquida la app anterior).
+            'currency'     => ['nullable', 'string', 'max:10'],
             'notes'        => ['nullable', 'string', 'max:1000'],
         ], ['period_end.after_or_equal' => 'La fecha fin no puede ser anterior a la de inicio.']);
 
@@ -289,6 +291,7 @@ class ExpensesController extends ApiController
                 $data['notes'] ?? null,
                 auth()->user(),
                 $accountId,
+                $data['currency'] ?? null,
             );
         } catch (DomainException $e) {
             return $this->fail(422, 'invalid_operation', $e->getMessage());

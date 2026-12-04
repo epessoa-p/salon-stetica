@@ -8,6 +8,7 @@ use App\Models\MembershipPlan;
 use App\Models\Product;
 use App\Models\Quote;
 use App\Models\Sale;
+use App\Models\SalePayment;
 use App\Models\ServicePackage;
 
 /**
@@ -74,7 +75,8 @@ class SaleRecorder
             'credit_applied'          => $quote['credit_applied'],
             'on_credit'               => $quote['on_credit'],
             'quote_id'                => $this->convertibleQuoteId($validated['quote_id'] ?? null, $companyId),
-            'payment_method'          => $validated['payment_method'],
+            // La forma del pago, o «mixto» si se pagó con varias.
+            'payment_method'          => $quote['payments']['main_method'] ?? $validated['payment_method'],
             'status'                  => 'completada',
             'notes'                   => $validated['notes'] ?? null,
             'created_by'              => auth()->id(),
@@ -142,8 +144,6 @@ class SaleRecorder
             Quote::withoutGlobalScopes()->whereKey($sale->quote_id)->update(['status' => 'convertida', 'sale_id' => $sale->id, 'converted_at' => now()]);
         }
 
-        // Comisiones: se calculan ahora con las reglas vigentes y no se recalculan.
-        $this->commissions->accrue($sale);
 
         // Puntos: primero el canje (ya descontado en el total), luego lo ganado.
         if ($quote['redeem_points'] > 0) {
@@ -159,6 +159,16 @@ class SaleRecorder
 
         if ($quote['on_credit']) {
             $this->receivables->createFromSale($sale, $quote['pending'], $quote['due_date']);
+        }
+
+        $plan = $quote['payments'] ?? null;
+        if ($plan && $plan['lines']) {
+            $this->recordPayments($sale, $plan, (float) $quote['tip'], $session);
+            // Comisiones: con las reglas vigentes, ya con los pagos guardados (se reparten
+            // en las monedas en que pagó la clienta). No se recalculan.
+            $this->commissions->accrue($sale);
+
+            return $sale;
         }
 
         // Ingreso en caja si hay sesión abierta: solo lo que entra en dinero
@@ -193,7 +203,96 @@ class SaleRecorder
             }
         }
 
+        // Comisiones: se calculan ahora con las reglas vigentes y no se recalculan.
+        $this->commissions->accrue($sale);
+
         return $sale;
+    }
+
+    /**
+     * Un movimiento de caja por pago, cada uno en su forma y moneda, con la
+     * propina repartida en proporción. El vuelto en otra forma o moneda queda
+     * como cambio de moneda (traspaso): entra lo pagado de más en la forma del
+     * pago y sale el vuelto en la suya, sin contar como venta ni como gasto.
+     */
+    protected function recordPayments(Sale $sale, array $plan, float $tip, $session): void
+    {
+        $lines = array_values($plan['lines']);
+        $tips = PaymentPlan::splitTip($lines, $tip);
+        $number = $sale->sale_number;
+        $move = function (array $row) use ($session, $sale) {
+            return $session?->movements()->create($row + ['reference' => (string) $sale->id, 'created_by' => auth()->id()]);
+        };
+        $fx = fn (array $l, float $base) => $l['currency'] ? [
+            'fx_currency' => $l['currency'],
+            'fx_rate'     => $l['rate'],
+            'fx_amount'   => $l['applied'] > 0 ? round($l['fx_applied'] * $base / $l['applied'], 2) : 0.0,
+        ] : [];
+
+        foreach ($lines as $i => $l) {
+            $tipPart = $tips[$i];
+            $salePart = round($l['applied'] - $tipPart, 2);
+            $saleFx = $fx($l, $salePart);
+            // La parte de propina se lleva el resto exacto en su moneda.
+            $tipFx = $l['currency'] ? ['fx_amount' => round($l['fx_applied'] - ($saleFx['fx_amount'] ?? 0), 2)] + $saleFx : [];
+
+            $movement = $salePart > 0 ? $move([
+                'type' => 'ingreso', 'amount' => $salePart, 'concept' => 'Venta ' . $number, 'payment_method' => $l['method'],
+            ] + $saleFx) : null;
+            if ($tipPart > 0) {
+                $move(['type' => 'ingreso', 'amount' => $tipPart, 'concept' => 'Propina venta ' . $number, 'category' => 'Propinas', 'payment_method' => $l['method']] + $tipFx);
+            }
+
+            SalePayment::create([
+                'company_id'       => $sale->company_id,
+                'sale_id'          => $sale->id,
+                'kind'             => SalePayment::KIND_PAYMENT,
+                'payment_method'   => $l['method'],
+                'amount'           => $l['applied'],
+                'tip'              => $tipPart,
+                'tendered'         => $l['base'],
+                'fx_currency'      => $l['currency'],
+                'fx_rate'          => $l['rate'],
+                'fx_amount'        => $l['currency'] ? $l['fx_applied'] : null,
+                'fx_tendered'      => $l['currency'] ? $l['amount'] : null,
+                'cash_movement_id' => $movement?->id,
+            ]);
+        }
+
+        if ($plan['change'] <= 0 || !$plan['change_method']) {
+            return;
+        }
+
+        $change = (float) $plan['change'];
+        $changeFx = $plan['change_currency'] ? [
+            'fx_currency' => $plan['change_currency'],
+            'fx_rate'     => \App\Models\ExchangeRate::forDay($sale->company_id, $plan['change_currency'])?->rate,
+            'fx_amount'   => $plan['change_amount'],
+        ] : [];
+
+        SalePayment::create([
+            'company_id'     => $sale->company_id,
+            'sale_id'        => $sale->id,
+            'kind'           => SalePayment::KIND_CHANGE,
+            'payment_method' => $plan['change_method'],
+            'amount'         => $change,
+        ] + $changeFx);
+
+        // Vuelto en la misma forma del pago: ya está descontado. En otra: cambio de moneda.
+        $cashLines = array_filter($lines, fn ($l) => $l['cash']);
+        $donor = end($cashLines);
+        if (!$session || !$donor || $donor['method'] === $plan['change_method']) {
+            return;
+        }
+
+        $donorFx = $donor['currency'] ? [
+            'fx_currency' => $donor['currency'],
+            'fx_rate'     => $donor['rate'],
+            'fx_amount'   => round($donor['amount'] - $donor['fx_applied'], 2),
+        ] : [];
+        $concept = 'Vuelto venta ' . $number . ' (cambio de moneda)';
+        $move(['type' => 'ingreso', 'amount' => $change, 'concept' => $concept, 'category' => \App\Models\CashMovement::CATEGORY_TRANSFER, 'payment_method' => $donor['method']] + $donorFx);
+        $move(['type' => 'egreso', 'amount' => $change, 'concept' => $concept, 'category' => \App\Models\CashMovement::CATEGORY_TRANSFER, 'payment_method' => $plan['change_method']] + $changeFx);
     }
 
     protected function lineName(array $line): ?string

@@ -299,16 +299,22 @@ class PosController extends Controller
     /** Métodos de pago activos con su icono y si suman al efectivo de caja. */
     public function paymentMethods(int $companyId): array
     {
+        $setting = CompanySetting::current($companyId);
+        $accepted = $setting->acceptedCurrencies();
         $methods = PaymentMethod::where('company_id', $companyId)->where('active', true)
             ->orderBy('sort_order')->orderBy('name')
-            ->get(['code', 'name', 'icon', 'affects_cash', 'is_default'])
+            ->get(['code', 'name', 'icon', 'affects_cash', 'is_default', 'currency'])
+            // Las de una moneda que el salón ya no acepta no se ofrecen.
+            ->filter(fn ($m) => !$m->currency || isset($accepted[$m->currency]))
             ->map(fn ($m) => [
-                'code'    => $m->code,
-                'name'    => $m->name,
-                'icon'    => $m->icon ?: 'bi-credit-card-2-front',
-                'cash'    => (bool) $m->affects_cash,
-                'default' => (bool) $m->is_default,
-            ])->all();
+                'code'     => $m->code,
+                'name'     => $m->name,
+                'icon'     => $m->icon ?: 'bi-credit-card-2-front',
+                'cash'     => (bool) $m->affects_cash,
+                'default'  => (bool) $m->is_default,
+                'currency' => $m->currency,
+                'symbol'   => $m->currency ? $setting->symbolFor($m->currency) : $setting->currency_symbol,
+            ])->values()->all();
 
         if ($methods) {
             return $methods;
@@ -316,11 +322,13 @@ class PosController extends Controller
 
         // Sin catálogo propio: el base de PaymentMethod::FALLBACK.
         return collect(PaymentMethod::FALLBACK)->map(fn ($m, $code) => [
-            'code'    => $code,
-            'name'    => $m[0],
-            'icon'    => $m[1],
-            'cash'    => $m[2],
-            'default' => $code === 'efectivo',
+            'code'     => $code,
+            'name'     => $m[0],
+            'icon'     => $m[1],
+            'cash'     => $m[2],
+            'default'  => $code === 'efectivo',
+            'currency' => null,
+            'symbol'   => CompanySetting::current($companyId)->currency_symbol,
         ])->values()->all();
     }
 }

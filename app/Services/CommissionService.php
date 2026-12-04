@@ -55,6 +55,8 @@ class CommissionService
         $categories = $this->categoriesFor($items);
         $now = now();
         $created = 0;
+        // Multimoneda: en qué monedas pagó la clienta (vacío = todo en la base).
+        $shares = $this->currencyShares($sale);
 
         foreach ($items as $item) {
             // El profesional va por línea; si la línea no lo trae, hereda el de la venta.
@@ -75,27 +77,110 @@ class CommissionService
                 continue;
             }
 
-            Commission::create([
-                'company_id'     => $sale->company_id,
-                'personal_id'    => $personalId,
-                'sale_id'        => $sale->id,
-                'sale_detail_id' => $item->id,
-                'rule_id'        => $rule->id,
-                'base'           => $base,
-                'calc_type'      => $rule->type,
-                'calc_value'     => $rule->value,
-                'rate'           => $rule->type === 'percent' ? $rule->value : 0,
-                'amount'         => $amount,
-                'status'         => 'pendiente',
-                'accrued_at'     => $now,
-                'period_start'   => $now->toDateString(),
-                'period_end'     => $now->toDateString(),
-                'created_by'     => auth()->id(),
-            ]);
-            $created++;
+            // Una fila por moneda: la comisión se reparte como se repartió el pago.
+            foreach ($this->splitByCurrency($amount, $base, $shares) as $part) {
+                Commission::create([
+                    'company_id'     => $sale->company_id,
+                    'personal_id'    => $personalId,
+                    'sale_id'        => $sale->id,
+                    'sale_detail_id' => $item->id,
+                    'rule_id'        => $rule->id,
+                    'base'           => $part['base'],
+                    'calc_type'      => $rule->type,
+                    'calc_value'     => $rule->value,
+                    'rate'           => $rule->type === 'percent' ? $rule->value : 0,
+                    'amount'         => $part['amount'],
+                    'fx_currency'    => $part['currency'],
+                    'fx_rate'        => $part['rate'],
+                    'fx_amount'      => $part['fx_amount'],
+                    'status'         => 'pendiente',
+                    'accrued_at'     => $now,
+                    'period_start'   => $now->toDateString(),
+                    'period_end'     => $now->toDateString(),
+                    'created_by'     => auth()->id(),
+                ]);
+                $created++;
+            }
         }
 
         return $created;
+    }
+
+    /**
+     * Cómo pagó la clienta lo que comisiona (sin la propina): [moneda => [share,
+     * rate, per_base]]. La moneda base va con clave ''. Lo pagado con saldo a favor o
+     * que quedó a crédito va en la base. Vacío si todo fue en la base o si el salón
+     * paga las comisiones siempre en la base (Preferencias).
+     */
+    public function currencyShares(Sale $sale): array
+    {
+        if (!\App\Models\CompanySetting::current($sale->company_id)->commission_in_payment_currency) {
+            return [];
+        }
+        $payments = \App\Models\SalePayment::withoutGlobalScopes()->where('sale_id', $sale->id)
+            ->where('kind', \App\Models\SalePayment::KIND_PAYMENT)->get();
+        if ($payments->whereNotNull('fx_currency')->isEmpty() || (float) $sale->total <= 0) {
+            return [];
+        }
+
+        $by = [];
+        foreach ($payments as $p) {
+            $base = round((float) $p->amount - (float) $p->tip, 2);
+            if ($base <= 0) {
+                continue;
+            }
+            $c = (string) $p->fx_currency;
+            $by[$c] ??= ['base' => 0.0, 'fx' => 0.0, 'rate' => $p->fx_rate];
+            $by[$c]['base'] += $base;
+            if ($c !== '') {
+                $by[$c]['fx'] += (float) $p->amount > 0 ? (float) $p->fx_amount * $base / (float) $p->amount : 0;
+            }
+        }
+        $covered = array_sum(array_column($by, 'base'));
+        if ((float) $sale->total - $covered > 0.004) {
+            $by[''] ??= ['base' => 0.0, 'fx' => 0.0, 'rate' => null];
+            $by['']['base'] += (float) $sale->total - $covered;
+        }
+        $sum = array_sum(array_column($by, 'base'));
+        ksort($by); // la base ('') primero
+
+        return collect($by)->map(fn ($r) => [
+            'share'    => $sum > 0 ? $r['base'] / $sum : 0,
+            'rate'     => $r['rate'],
+            'per_base' => $r['base'] > 0 ? $r['fx'] / $r['base'] : 0,
+        ])->all();
+    }
+
+    /** Reparte una comisión (y su base) según las monedas del pago; la última parte absorbe el redondeo. */
+    protected function splitByCurrency(float $amount, float $base, array $shares): array
+    {
+        if (!$shares) {
+            return [['amount' => $amount, 'base' => $base, 'currency' => null, 'rate' => null, 'fx_amount' => null]];
+        }
+
+        $parts = [];
+        $leftAmount = $amount;
+        $leftBase = $base;
+        $keys = array_keys($shares);
+        foreach ($keys as $i => $c) {
+            $last = $i === count($keys) - 1;
+            $a = $last ? round($leftAmount, 2) : round($amount * $shares[$c]['share'], 2);
+            $b = $last ? round($leftBase, 2) : round($base * $shares[$c]['share'], 2);
+            $leftAmount -= $a;
+            $leftBase -= $b;
+            if ($a == 0.0) {
+                continue;
+            }
+            $parts[] = [
+                'amount'    => $a,
+                'base'      => $b,
+                'currency'  => $c === '' ? null : $c,
+                'rate'      => $c === '' ? null : $shares[$c]['rate'],
+                'fx_amount' => $c === '' ? null : round($a * $shares[$c]['per_base'], 2),
+            ];
+        }
+
+        return $parts;
     }
 
     /**
@@ -205,6 +290,9 @@ class CommissionService
                 'calc_value'     => $original->calc_value,
                 'rate'           => 0,
                 'amount'         => -1 * (float) $original->amount,
+                'fx_currency'    => $original->fx_currency,
+                'fx_rate'        => $original->fx_rate,
+                'fx_amount'      => $original->fx_currency ? -1 * (float) $original->fx_amount : null,
                 'status'         => 'pendiente',
                 'accrued_at'     => $now,
                 'period_start'   => $now->toDateString(),
@@ -257,6 +345,9 @@ class CommissionService
                 'calc_value'     => $original->calc_value,
                 'rate'           => 0,
                 'amount'         => -$amount,
+                'fx_currency'    => $original->fx_currency,
+                'fx_rate'        => $original->fx_rate,
+                'fx_amount'      => $original->fx_currency ? -round((float) $original->fx_amount * $share, 2) : null,
                 'status'         => 'pendiente',
                 'accrued_at'     => $now,
                 'period_start'   => $now->toDateString(),
@@ -275,13 +366,33 @@ class CommissionService
     // ------------------------------------------------------------------
 
     /** Comisiones pendientes de un profesional en el periodo (incluye reversos). */
-    public function pendingCommissions(int $companyId, int $personalId, Carbon $from, Carbon $to)
+    /** $currency: '*' todas; null o '' solo la base; un código, solo esa moneda. */
+    public function pendingCommissions(int $companyId, int $personalId, Carbon $from, Carbon $to, ?string $currency = '*')
     {
         return Commission::withoutGlobalScopes()
             ->where('company_id', $companyId)
             ->where('personal_id', $personalId)
             ->pending()
-            ->whereBetween('accrued_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()]);
+            ->whereBetween('accrued_at', [$from->copy()->startOfDay(), $to->copy()->endOfDay()])
+            ->when($currency !== '*', fn ($q) => $currency ? $q->where('fx_currency', $currency) : $q->whereNull('fx_currency'));
+    }
+
+    /**
+     * Lo pendiente por moneda: [['currency' => null|código, 'symbol', 'amount' (en esa
+     * moneda), 'base', 'count']]. La base primero.
+     */
+    public static function byCurrency($commissions, int $companyId): array
+    {
+        $setting = \App\Models\CompanySetting::current($companyId);
+
+        return collect($commissions)->groupBy(fn ($c) => (string) $c->fx_currency)->sortKeys()
+            ->map(fn ($rows, $c) => [
+                'currency' => $c === '' ? null : $c,
+                'symbol'   => $c === '' ? $setting->currency_symbol : $setting->symbolFor($c),
+                'amount'   => round((float) ($c === '' ? $rows->sum('amount') : $rows->sum('fx_amount')), 2),
+                'base'     => round((float) $rows->sum('amount'), 2),
+                'count'    => $rows->count(),
+            ])->filter(fn ($r) => abs($r['amount']) >= 0.005)->values()->all();
     }
 
     /**
@@ -294,6 +405,9 @@ class CommissionService
         $commissions = Commission::withoutGlobalScopes()->where('company_id', $companyId)->pending()
             ->groupBy('personal_id')
             ->selectRaw('personal_id, COUNT(*) as n, SUM(amount) as total, MIN(accrued_at) as since')->get()->keyBy('personal_id');
+        // Multimoneda: lo de cada persona por moneda.
+        $rowsByPerson = Commission::withoutGlobalScopes()->where('company_id', $companyId)->pending()
+            ->get(['personal_id', 'amount', 'fx_currency', 'fx_amount'])->groupBy('personal_id');
         $tips = Sale::withoutGlobalScopes()->where('company_id', $companyId)->where('status', '!=', 'anulada')
             ->where('tip', '>', 0)->whereNull('tip_settlement_id')->whereNotNull('personal_id')
             ->groupBy('personal_id')
@@ -305,7 +419,7 @@ class CommissionService
             $ids = $ids->filter(fn ($id) => isset($names[$id]))->values();
         }
 
-        return $ids->map(function ($id) use ($commissions, $tips, $names) {
+        return $ids->map(function ($id) use ($commissions, $tips, $names, $rowsByPerson, $companyId) {
             $c = $commissions->get($id);
             $t = $tips->get($id);
             $dates = array_filter([$c?->since, $t?->since]);
@@ -317,6 +431,8 @@ class CommissionService
                 'total'       => round((float) ($c?->total ?? 0), 2),
                 'tips'        => round((float) ($t?->total ?? 0), 2),
                 'since'       => Carbon::parse(min($dates))->toDateString(),
+                // «Bs 320 · USD 15»: lo que se le debe en cada moneda (la base primero).
+                'currencies'  => self::byCurrency($rowsByPerson->get($id, collect()), $companyId),
             ];
         })->filter(fn ($row) => $row['total'] > 0 || $row['tips'] > 0)->sortBy('name')->values()->all();
     }
@@ -355,13 +471,18 @@ class CommissionService
         ?int $cashSessionId,
         ?string $notes,
         User $payer,
-        ?int $accountId = null
+        ?int $accountId = null,
+        ?string $currency = null
     ): CommissionSettlement {
         $companyId = (int) $personal->company_id;
+        $setting = \App\Models\CompanySetting::current($companyId);
+        // Moneda del pago: null = la base. Las propinas van siempre con la base.
+        $currency = $currency && !$setting->isBaseCurrency($currency) ? strtoupper($currency) : null;
+        $includeTips = $includeTips && $currency === null;
 
-        return DB::transaction(function () use ($personal, $companyId, $from, $to, $includeTips, $cashSessionId, $notes, $payer, $accountId) {
+        return DB::transaction(function () use ($personal, $companyId, $from, $to, $includeTips, $cashSessionId, $notes, $payer, $accountId, $currency, $setting) {
             // Se bloquean las filas para que dos pagos simultáneos no tomen lo mismo.
-            $commissions = $this->pendingCommissions($companyId, $personal->id, $from, $to)->lockForUpdate()->get();
+            $commissions = $this->pendingCommissions($companyId, $personal->id, $from, $to, $currency)->lockForUpdate()->get();
             $tipSales = $includeTips
                 ? $this->pendingTips($companyId, $personal->id, $from, $to)->lockForUpdate()->get()
                 : collect();
@@ -396,6 +517,24 @@ class CommissionService
                 }
             }
 
+            // La cuenta debe ser de la moneda que se paga; en caja, sale del efectivo de esa moneda.
+            if ($accountId) {
+                $accountCurrency = \App\Models\FinancialAccount::withoutGlobalScopes()->whereKey($accountId)->value('currency');
+                if (($accountCurrency ?: null) !== $currency) {
+                    throw new DomainException('Para pagar en ' . ($currency ?? $setting->currency) . ' elige una cuenta en esa moneda.');
+                }
+            }
+            $method = 'efectivo';
+            if ($currency && !$accountId) {
+                $method = \App\Models\PaymentMethod::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)
+                    ->where('affects_cash', true)->where('currency', $currency)->orderBy('sort_order')->value('code');
+                if (!$method) {
+                    throw new DomainException('No hay una forma de efectivo en ' . $currency . ': créala en Formas de pago o paga desde una cuenta en esa moneda.');
+                }
+            }
+            $fxTotal = $currency ? round((float) $commissions->sum('fx_amount'), 2) : null;
+            $fx = $currency && $fxTotal > 0 ? ['fx_currency' => $currency, 'fx_rate' => round($total / $fxTotal, 8), 'fx_amount' => $fxTotal] : [];
+
             $settlement = CommissionSettlement::create([
                 'company_id'        => $companyId,
                 'personal_id'       => $personal->id,
@@ -412,6 +551,8 @@ class CommissionService
                 'cash_session_id'   => $session?->id,
                 'financial_account_id' => $accountId,
                 'notes'             => $notes,
+                'currency'          => $currency,
+                'fx_total'          => $fxTotal,
             ]);
 
             if ($session || $accountId) {
@@ -421,11 +562,11 @@ class CommissionService
                     'category'       => 'Comisiones',
                     'expense_category_id' => \App\Models\ExpenseCategory::system($companyId, \App\Models\ExpenseCategory::COMMISSIONS, 'personal')->id,
                     'movement_date'  => now()->toDateString(),
-                    'payment_method' => 'efectivo',
+                    'payment_method' => $method,
                     'reference'      => $settlement->number,
                     'personal_id'    => $personal->id,
                     'created_by'     => $payer->id,
-                ]);
+                ] + $fx);
 
                 $settlement->update(['cash_movement_id' => $movement->id]);
             }

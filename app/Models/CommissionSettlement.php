@@ -21,6 +21,8 @@ class CommissionSettlement extends Model
         'company_id', 'personal_id', 'number', 'period_start', 'period_end',
         'commissions_count', 'commissions_total', 'tips_total', 'total', 'include_tips',
         'paid_at', 'paid_by', 'cash_session_id', 'financial_account_id', 'cash_movement_id', 'notes',
+        // Multimoneda: moneda del pago (null = base) y su total en esa moneda.
+        'currency', 'fx_total',
     ];
 
     protected $casts = [

@@ -77,6 +77,69 @@ class Sale extends Model
         return $this->hasMany(Commission::class);
     }
 
+    /** Pagos de la venta (multimoneda). Las anteriores a la etapa 2 no tienen. */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class)->withoutGlobalScopes()->orderBy('id');
+    }
+
+    /**
+     * Pagos para mostrar y para revertir: los guardados o, en una venta
+     * anterior, uno solo por lo que entró en dinero, en la moneda base.
+     */
+    public function paymentRows(): \Illuminate\Support\Collection
+    {
+        $rows = $this->relationLoaded('payments') ? $this->payments : $this->payments()->get();
+        if ($rows->isNotEmpty()) {
+            return $rows;
+        }
+
+        $money = round($this->paidInMoney() + (float) $this->tip, 2);
+
+        return $money > 0 ? collect([new SalePayment([
+            'company_id' => $this->company_id, 'sale_id' => $this->id, 'kind' => SalePayment::KIND_PAYMENT,
+            'payment_method' => $this->payment_method, 'amount' => $money, 'tip' => (float) $this->tip, 'tendered' => $money,
+        ])]) : collect();
+    }
+
+    /**
+     * Pagos para el comprobante: cada uno con lo que entregó la clienta en su
+     * moneda, su equivalente en la base y el cambio usado; el vuelto aparte.
+     */
+    public function paymentSummary(): array
+    {
+        $setting = CompanySetting::current($this->company_id);
+        $base = strtoupper((string) $setting->currency);
+
+        return $this->paymentRows()->map(function (SalePayment $p) use ($setting, $base) {
+            $change = $p->isChange();
+            $inBase = round((float) ($change ? $p->amount : ($p->tendered ?? $p->amount)), 2);
+            $fx = $p->fx_currency;
+            $inFx = $fx ? round((float) ($change ? $p->fx_amount : ($p->fx_tendered ?? $p->fx_amount)), 2) : null;
+            $rate = $fx && $p->fx_rate ? ExchangeRate::quote((float) $p->fx_rate, $fx, $base) : null;
+
+            return [
+                'kind'       => $p->kind,
+                'method'     => PaymentMethod::label($p->payment_method, $this->company_id),
+                'currency'   => $fx,
+                'symbol'     => $fx ? $setting->symbolFor($fx) : $setting->currency_symbol,
+                'amount'     => $fx ? $inFx : $inBase,
+                'base'       => $inBase,
+                'rate_label' => $rate ? '1 ' . $rate['from'] . ' = ' . ExchangeRate::formatValue($rate['value']) . ' ' . $setting->symbolFor($rate['to']) : null,
+            ];
+        })->values()->all();
+    }
+
+    /** Forma con que se devuelve por defecto: la de la venta o, si fue mixta, la del pago mayor. */
+    public function defaultRefundMethod(): string
+    {
+        if ($this->payment_method !== 'mixto') {
+            return (string) $this->payment_method;
+        }
+
+        return (string) ($this->payments()->where('kind', SalePayment::KIND_PAYMENT)->orderByDesc('amount')->value('payment_method') ?? PaymentMethod::CASH_CODE);
+    }
+
     public function returns(): HasMany
     {
         return $this->hasMany(SaleReturn::class);

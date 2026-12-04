@@ -39,6 +39,8 @@ class CashController extends ApiController
 
         return response()->json([
             'currency'  => CompanySetting::current($company->id)->currency_symbol,
+            // Monedas adicionales que se cobran en efectivo: al abrir se pide un fondo de cada una.
+            'drawer_currencies' => collect(CashSession::drawerCurrenciesFor($company->id))->map(fn ($symbol, $code) => ['currency' => $code, 'symbol' => $symbol])->values(),
             'registers' => $registers,
             'can'       => [
                 'open'  => $this->can('cash.open'),
@@ -57,6 +59,8 @@ class CashController extends ApiController
         $data = $request->validate([
             'cash_register_id' => ['required', 'integer'],
             'opening_amount'   => ['required', 'numeric', 'min:0'],
+            'opening_amounts'  => ['nullable', 'array'],
+            'opening_amounts.*' => ['nullable', 'numeric', 'min:0'],
             'notes'            => ['nullable', 'string', 'max:1000'],
         ], ['opening_amount.required' => 'Indica con cuánto dinero abres la caja.']);
 
@@ -76,6 +80,7 @@ class CashController extends ApiController
                 'cash_register_id' => $register->id,
                 'personal_id'      => $this->ownPersonal()?->id,
                 'opening_amount'   => $data['opening_amount'],
+                'opening_amounts'  => \App\Http\Controllers\Finance\CashSessionController::openingAmounts($register->company_id, $data['opening_amounts'] ?? []),
                 'status'           => 'open',
                 'opened_at'        => now(),
                 'notes'            => $data['notes'] ?? null,
@@ -148,14 +153,36 @@ class CashController extends ApiController
         $data = $request->validate([
             'closing_amount' => ['required_without:closing_count', 'nullable', 'numeric', 'min:0'],
             'closing_count'  => ['nullable', 'array'],
+            // Cada moneda adicional: un monto o el conteo por billetes de esa moneda.
+            'foreign'        => ['nullable', 'array'],
+            'foreign.*.currency' => ['required', 'string', 'max:10'],
+            'foreign.*.counted'  => ['nullable', 'numeric', 'min:0'],
+            'foreign.*.count'    => ['nullable', 'array'],
             'notes'          => ['nullable', 'string', 'max:1000'],
         ], ['closing_amount.required_without' => 'Indica cuánto efectivo contaste.']);
 
+        $setting = CompanySetting::current($this->company()->id);
         [$counted, $count] = isset($data['closing_count'])
-            ? CompanySetting::current($this->company()->id)->countTotal($data['closing_count'])
+            ? $setting->countTotal($data['closing_count'])
             : [(float) $data['closing_amount'], null];
 
-        $closed = CashSession::closeWithCount($session->id, $counted, $data['notes'] ?? null, $count);
+        // Las monedas que no se mandan quedan «sin contar» (una versión anterior de la app solo cuenta la base).
+        $foreign = [];
+        $drawer = $session->foreignCash();
+        foreach ($data['foreign'] ?? [] as $f) {
+            $c = strtoupper($f['currency']);
+            if (!isset($drawer[$c])) {
+                continue;
+            }
+            if (!empty($f['count'])) {
+                [$total, $rows] = $setting->countTotal($f['count'], $c);
+                $foreign[$c] = ['counted' => $total, 'count' => $rows];
+            } elseif (isset($f['counted'])) {
+                $foreign[$c] = ['counted' => (float) $f['counted']];
+            }
+        }
+
+        $closed = CashSession::closeWithCount($session->id, $counted, $data['notes'] ?? null, $count, $foreign);
 
         if (!$closed) {
             return $this->fail(409, 'cash_closed', 'La caja ya está cerrada.');
@@ -215,8 +242,12 @@ class CashController extends ApiController
             'legacy'     => $s->isLegacyClose(),
             'sales_count' => $s->sales()->where('status', '!=', 'anulada')->count(),
             // Las demás formas: se muestran con su monto, pero no entran al conteo.
-            'other_methods' => array_map(fn ($r) => ['method' => $r['method'] . (!empty($r['account']) ? ' → ' . $r['account'] : ''), 'account' => $r['account'] ?? null, 'in' => $r['in'], 'out' => $r['out'], 'net' => $r['net']], $s->otherMethods()),
+            'other_methods' => array_map(fn ($r) => ['method' => $r['method'] . (!empty($r['account']) ? ' → ' . $r['account'] : ''), 'account' => $r['account'] ?? null, 'in' => $r['in'], 'out' => $r['out'], 'net' => $r['net'],
+                // Forma de otra moneda: su neto en esa moneda.
+                'fx' => !empty($r['fx']) ? ['currency' => $r['fx']['currency'], 'symbol' => $r['fx']['symbol'], 'net' => $r['fx']['net']] : null], $s->otherMethods()),
             'by_method'  => array_map(fn ($r) => ['method' => $r['method'], 'net' => $r['net'], 'cash' => $r['cash']], $s->totalsByMethod()),
+            // Multimoneda: el cajón de cada moneda adicional, con sus billetes para contarlo.
+            'currencies'    => $s->isLegacyClose() ? [] : collect($s->foreignCash())->map(fn ($r) => $r + ['denominations' => $setting->denominationsFor($r['currency'])])->values(),
             'close_mode'    => $setting->cash_close_mode,
             'denominations' => $setting->denominations(),
             'closing_count' => $s->closing_count,
