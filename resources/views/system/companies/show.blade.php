@@ -3,7 +3,7 @@
 @section('page')
 <h1><i class="bi bi-building"></i> {{ $company->name }}</h1>
 
-{{-- Credenciales del administrador: solo justo después de crear la empresa (no se guardan en claro). --}}
+Credenciales del administrador: solo justo después de crear la empresa (no se guardan en claro).
 <!-- @if($cred = session('credentials')) -->
     <div class="card border-0 shadow-sm mt-3" style="border-left: 4px solid var(--accent, #A85585) !important">
         <div class="card-body">
@@ -66,7 +66,7 @@ Contraseña: {{ $cred['password'] }}</textarea>
                 <h5 class="mb-0">Información</h5>
             </div>
             <div class="card-body">
-                <p><strong>RUC:</strong> {{ $company->ruc ?? '-' }}</p>
+                <p><strong>RUC#############:</strong> {{ $company->ruc ?? '-' }}</p>
                 <p><strong>Email:</strong> {{ $company->email ?? '-' }}</p>
                 <p><strong>Teléfono:</strong> {{ $company->phone ?? '-' }}</p>
                 <p><strong>Dirección:</strong> {{ $company->address ?? '-' }}</p>
