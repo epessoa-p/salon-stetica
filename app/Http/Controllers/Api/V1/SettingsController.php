@@ -98,6 +98,7 @@ class SettingsController extends ApiController
 
         return response()->json([
             'branches'   => $branches->map(fn ($b) => $this->branchRow($b))->values(),
+            // Solo para la app anterior (su formulario lo lee); el almacén ya no se elige.
             'warehouses' => Warehouse::where('company_id', $company->id)->orderBy('name')->get(['id', 'name'])->map(fn ($w) => ['id' => $w->id, 'name' => $w->name])->values(),
             'can'        => [
                 'create'    => $this->can('branches.create'),
@@ -122,7 +123,6 @@ class SettingsController extends ApiController
         $data = $this->branchData($request);
         $branch = Branch::create($data + [
             'company_id'   => $company->id,
-            'warehouse_id' => $this->warehouseFor($data),
             'active'       => $request->boolean('active', true),
         ]);
 
@@ -139,8 +139,8 @@ class SettingsController extends ApiController
         }
 
         $data = $this->branchData($request, $branch->id);
+        // El almacén propio se crea y se renombra con la sucursal (Branch::booted()).
         $branch->update($data + [
-            'warehouse_id' => $this->warehouseFor($data),
             'active'       => $request->boolean('active', true),
         ]);
 
@@ -366,8 +366,6 @@ class SettingsController extends ApiController
 
     protected function branchData(Request $request, ?int $ignoreId = null): array
     {
-        $companyId = $this->company()->id;
-
         return $request->validate([
             'name'         => ['required', 'string', 'max:255'],
             'code'         => ['nullable', 'string', 'max:50', Rule::unique('branches', 'code')->ignore($ignoreId)],
@@ -375,21 +373,11 @@ class SettingsController extends ApiController
             'email'        => ['nullable', 'email', 'max:255'],
             'address'      => ['nullable', 'string', 'max:255'],
             'manager_name' => ['nullable', 'string', 'max:255'],
-            'warehouse_id' => ['nullable', Rule::exists('warehouses', 'id')->where('company_id', $companyId)],
         ], [
             'name.required'       => 'Escribe el nombre de la sucursal.',
             'code.unique'         => 'Ese código ya está en uso.',
             'email.email'         => 'El correo no es válido.',
-            'warehouse_id.exists' => 'El almacén no es de este salón.',
         ]);
-    }
-
-    /** El almacén elegido o uno nuevo para la sucursal (igual que la web). */
-    protected function warehouseFor(array $data): int
-    {
-        return !empty($data['warehouse_id'])
-            ? (int) $data['warehouse_id']
-            : Warehouse::createForBranch($this->company()->id, $data['name'], $data['address'] ?? null)->id;
     }
 
     protected function branchRow(Branch $b): array

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Organization;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Company;
-use App\Models\Warehouse;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -28,16 +27,8 @@ class BranchController extends Controller
         $user = auth()->user();
         $companyId = $user->is_super_admin ? request('company_id') : $user->getCurrentCompany()?->id;
 
-        $warehousesQuery = Warehouse::orderBy('name');
-        if ($companyId) {
-            $warehousesQuery->where('company_id', $companyId);
-        } elseif (!$user->is_super_admin) {
-            $warehousesQuery->whereRaw('1 = 0');
-        }
-
         return view('organization.branches.create', [
             'companies' => $user->is_super_admin ? Company::orderBy('name')->get() : collect([$user->getCurrentCompany()])->filter(),
-            'warehouses' => $warehousesQuery->get(),
         ]);
     }
 
@@ -55,7 +46,6 @@ class BranchController extends Controller
                 'email' => 'nullable|email|max:255',
                 'address' => 'nullable|string|max:255',
                 'manager_name' => 'nullable|string|max:255',
-                'warehouse_id' => ['nullable', 'exists:warehouses,id'],
                 'active' => 'sometimes|boolean',
             ]);
 
@@ -68,11 +58,9 @@ class BranchController extends Controller
                 return back()->withInput()->withErrors(['error' => 'Has alcanzado el límite de sucursales de tu plan. Actualiza tu plan para agregar más.']);
             }
 
-            $warehouseId = $this->warehouseFor($validated, (int) $companyId);
-
+            // El almacén propio de la sucursal lo crea el modelo (Branch::booted()).
             Branch::create([
                 'company_id' => $companyId,
-                'warehouse_id' => $warehouseId,
                 'name' => $validated['name'],
                 'code' => $validated['code'] ?? null,
                 'phone' => $validated['phone'] ?? null,
@@ -106,7 +94,6 @@ class BranchController extends Controller
         return view('organization.branches.edit', [
             'branch' => $branch,
             'companies' => $user->is_super_admin ? Company::orderBy('name')->get() : collect([$user->getCurrentCompany()])->filter(),
-            'warehouses' => Warehouse::where('company_id', $branch->company_id)->orderBy('name')->get(),
         ]);
     }
 
@@ -126,7 +113,6 @@ class BranchController extends Controller
                 'email' => 'nullable|email|max:255',
                 'address' => 'nullable|string|max:255',
                 'manager_name' => 'nullable|string|max:255',
-                'warehouse_id' => ['nullable', 'exists:warehouses,id'],
                 'active' => 'sometimes|boolean',
             ]);
 
@@ -134,12 +120,10 @@ class BranchController extends Controller
                 return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
             }
 
-            $warehouseId = $this->warehouseFor($validated, (int) $companyId);
-
+            // Su almacén se renombra con ella (Branch::booted()).
             $branch->update([
                 ...$validated,
                 'company_id' => $companyId,
-                'warehouse_id' => $warehouseId,
                 'active' => request()->boolean('active', false),
             ]);
 
@@ -150,19 +134,6 @@ class BranchController extends Controller
             Log::error('Error al actualizar sucursal', ['branch_id' => $branch->id, 'message' => $exception->getMessage()]);
             return back()->withInput()->withErrors(['error' => 'No fue posible actualizar la sucursal.']);
         }
-    }
-
-    /** El almacén elegido (de la empresa) o uno nuevo para la sucursal. */
-    protected function warehouseFor(array $validated, int $companyId): int
-    {
-        if (!empty($validated['warehouse_id'])) {
-            $warehouse = Warehouse::findOrFail($validated['warehouse_id']);
-            abort_if((int) $warehouse->company_id !== $companyId, 403);
-
-            return $warehouse->id;
-        }
-
-        return Warehouse::createForBranch($companyId, $validated['name'], $validated['address'] ?? null)->id;
     }
 
     public function destroy(Branch $branch)

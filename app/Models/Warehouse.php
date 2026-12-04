@@ -46,12 +46,21 @@ class Warehouse extends Model
         return $this->name . ($branches->isNotEmpty() ? ' · ' . $branches->pluck('name')->implode(', ') : '');
     }
 
-    /** Almacén principal para una sucursal nueva (el código es único en todo el sistema). */
+    /** «ALMACÉN SUCURSAL NORTE»: el nombre del almacén sale del de la sucursal. */
+    public static function nameFor(string $branchName): string
+    {
+        return mb_substr('ALMACÉN ' . mb_strtoupper(trim($branchName)), 0, 255);
+    }
+
+    /**
+     * Almacén principal para una sucursal nueva (el código es único en todo el sistema).
+     * Se crea y se edita solo desde la sucursal (ver Branch::booted()).
+     */
     public static function createForBranch(int $companyId, string $branchName, ?string $location = null): self
     {
-        return static::create([
+        return static::withoutGlobalScopes()->create([
             'company_id'  => $companyId,
-            'name'        => 'ALMACÉN ' . mb_strtoupper($branchName),
+            'name'        => static::nameFor($branchName),
             'code'        => 'WH-' . $companyId . '-' . strtoupper(Str::random(6)),
             'location'    => $location,
             'description' => 'Almacén principal de ' . $branchName,

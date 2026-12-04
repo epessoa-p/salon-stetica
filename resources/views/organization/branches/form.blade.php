@@ -24,14 +24,12 @@
                 <div class="col-md-6"><label class="form-label">Nombre</label><input type="text" name="name" class="form-control" value="{{ old('name', $branch?->name) }}" required></div>
                 <div class="col-md-6"><label class="form-label">Código</label><input type="text" name="code" class="form-control" value="{{ old('code', $branch?->code) }}"></div>
                 <div class="col-md-6">
-                    <label class="form-label">Almacén principal</label>
-                    <select name="warehouse_id" class="form-select">
-                        <option value="">Crear un almacén nuevo para esta sucursal</option>
-                        @foreach($warehouses as $warehouse)
-                            <option value="{{ $warehouse->id }}" {{ (string) old('warehouse_id', $branch?->warehouse_id) === (string) $warehouse->id ? 'selected' : '' }}>{{ $warehouse->name }} ({{ $warehouse->code }})</option>
-                        @endforeach
-                    </select>
-                    <small class="text-muted">De aquí salen los productos que vende la sucursal.</small>
+                    <label class="form-label">Almacén</label>
+                    <div class="form-control bg-light text-muted" style="height: auto;">
+                        <i class="bi bi-box-seam"></i>
+                        {{ $branch?->warehouse ? $branch->warehouse->name : 'Se crea automáticamente con la sucursal' }}
+                    </div>
+                    <small class="text-muted">Cada sucursal tiene su propio almacén, de donde salen los productos que vende. Su nombre y ubicación siguen a los de la sucursal.</small>
                 </div>
                 <div class="col-md-6"><label class="form-label">Teléfono</label><input type="text" name="phone" class="form-control" value="{{ old('phone', $branch?->phone) }}"></div>
                 <div class="col-md-6"><label class="form-label">Correo</label><input type="email" name="email" class="form-control" value="{{ old('email', $branch?->email) }}"></div>
