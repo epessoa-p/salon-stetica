@@ -28,7 +28,8 @@ class ProfitReport
     /** Excluidos de los gastos operativos: ya cuentan por otro lado o no son del negocio. */
     private const NOT_OPERATING = ['Propinas', 'Comisiones', 'Pago a proveedores', 'Devoluciones', CashMovement::CATEGORY_TRANSFER];
 
-    public function __construct(protected int $companyId, protected Carbon $from, protected Carbon $to, protected string $scope = 'ambos')
+    /** $branchId: solo las ventas y los gastos de esa sucursal (null = todo el salón). */
+    public function __construct(protected int $companyId, protected Carbon $from, protected Carbon $to, protected string $scope = 'ambos', protected ?int $branchId = null)
     {
         $this->from = $from->copy()->startOfDay();
         $this->to = $to->copy()->endOfDay();
@@ -56,6 +57,7 @@ class ProfitReport
         $sales = DB::table('sales as s')->leftJoin('clients as c', 'c.id', '=', 's.client_id')
             ->where('s.company_id', $this->companyId)->where('s.status', 'completada')->whereNull('s.deleted_at')
             ->whereBetween('s.sale_date', [$this->from, $this->to])
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
             ->orderByDesc('s.sale_date')->orderByDesc('s.id')
             ->get(['s.id', 's.sale_number', 's.sale_date', 's.created_at', 's.total', 's.returned_total', 's.client_name', 'c.full_name']);
 
@@ -64,12 +66,14 @@ class ProfitReport
             ->leftJoin('services as v', 'v.id', '=', 'd.service_id')
             ->where('s.company_id', $this->companyId)->where('s.status', 'completada')->whereNull('s.deleted_at')->whereNull('d.deleted_at')
             ->whereBetween('s.sale_date', [$this->from, $this->to])
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
             ->get(['d.id', 'd.sale_id', 'd.product_id', 'd.service_id', 'd.description', 'd.quantity', 'd.returned_quantity', 'd.total', 'p.name as product_name', 'p.cost as product_cost', 'v.name as service_name'])
             ->groupBy('sale_id');
 
         $commissions = DB::table('commissions as m')->join('sales as s', 's.id', '=', 'm.sale_id')
             ->where('s.company_id', $this->companyId)->where('s.status', 'completada')->whereNull('s.deleted_at')
             ->whereBetween('s.sale_date', [$this->from, $this->to])
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
             ->groupBy('m.sale_id', 'm.sale_detail_id')
             ->get(['m.sale_id', 'm.sale_detail_id', DB::raw('SUM(m.amount) as amount')])
             ->groupBy('sale_id');
@@ -225,7 +229,7 @@ class ProfitReport
     protected function net(float $profit): array
     {
         $supplierCategories = ExpenseCategory::forCompany($this->companyId)->where('payee', 'proveedor')->where('recurring', false)->pluck('id');
-        $expenses = (float) CashMovement::forCompany($this->companyId)->live()->where('type', 'egreso')
+        $expenses = (float) \App\Support\BranchFilter::cashMovements(CashMovement::forCompany($this->companyId), $this->branchId)->live()->where('type', 'egreso')
             ->whereBetween('movement_date', [$this->from->toDateString(), $this->to->toDateString()])
             ->where(fn ($q) => $q->whereNull('category')->orWhereNotIn('category', self::NOT_OPERATING))
             ->where(fn ($q) => $q->whereNull('expense_category_id')->orWhereNotIn('expense_category_id', $supplierCategories))

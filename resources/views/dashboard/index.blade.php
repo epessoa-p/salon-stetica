@@ -7,12 +7,14 @@
     <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
         <div>
             <h4 class="fw-bold mb-1">Hola, {{ auth()->user()->personal?->full_name ?? auth()->user()->name }}</h4>
-            <p class="text-muted mb-0">Resumen de {{ $company?->name ?? 'tu salón' }} · {{ now()->translatedFormat('l d \d\e F') }}</p>
+            <p class="text-muted mb-0">Resumen de {{ $company?->name ?? 'tu salón' }}@if($branchId) · {{ collect($branches)->firstWhere('id', $branchId)['name'] ?? '' }}@endif · {{ now()->translatedFormat('l d \d\e F') }}</p>
         </div>
         @if($show['ventas'])
             <a href="{{ route('sales.pos') }}" class="btn btn-primary"><i class="bi bi-upc-scan"></i> Punto de Venta</a>
         @endif
     </div>
+
+    @include('layouts.partials.branch_filter', ['note' => 'Clientes e inventario son de todo el salón.'])
 
     @include('finance.exchange_rates._missing')
 

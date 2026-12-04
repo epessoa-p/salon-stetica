@@ -15,6 +15,7 @@
     @if($noCompany)
         <div class="alert alert-info d-flex align-items-center gap-2"><i class="bi bi-info-circle-fill"></i> Las ventas se gestionan dentro de una empresa.</div>
     @else
+        @include('layouts.partials.branch_filter')
         <div class="card border-0 shadow-sm">
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -33,7 +34,10 @@
                         <tbody>
                             @forelse($sales as $sale)
                                 <tr class="{{ $sale->status === 'anulada' ? 'text-muted' : '' }}">
-                                    <td class="ps-3 fw-semibold">{{ $sale->sale_number }}</td>
+                                    <td class="ps-3">
+                                        <span class="fw-semibold">{{ $sale->sale_number }}</span>
+                                        @if(count($branches ?? []) && !$branchId && $sale->branch)<div class="small text-muted"><i class="bi bi-shop"></i> {{ $sale->branch->name }}</div>@endif
+                                    </td>
                                     <td>{{ optional($sale->sale_date)->format('d/m/Y H:i') }}</td>
                                     <td>{{ $sale->clientDisplay() }}</td>
                                     <td>{{ \App\Models\PaymentMethod::label($sale->payment_method) }}</td>

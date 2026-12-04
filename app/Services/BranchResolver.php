@@ -19,6 +19,11 @@ class BranchResolver
 {
     public function resolve(int $companyId, ?int $branchId = null, ?int $cashSessionId = null, ?int $personalId = null, ?int $userId = null): ?int
     {
+        // Quien tiene la sucursal fija registra siempre en la suya.
+        if ($locked = \App\Support\BranchFilter::locked($companyId)) {
+            return $locked;
+        }
+
         if ($branchId && $this->belongs($companyId, $branchId)) {
             return $branchId;
         }

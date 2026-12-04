@@ -29,7 +29,8 @@ class AnalysisReport
     protected Carbon $prevMonthStart;
     protected Carbon $prevMonthTo;
 
-    public function __construct(protected int $companyId)
+    /** $branchId: solo esa sucursal (null = todo el salón). Compras es siempre de todo el salón. */
+    public function __construct(protected int $companyId, protected ?int $branchId = null)
     {
         $this->today = today();
         $this->weekStart = $this->today->copy()->startOfWeek(Carbon::MONDAY);
@@ -80,6 +81,7 @@ class AnalysisReport
         $names = DB::table('personals')->where('company_id', $this->companyId)->whereIn('id', $rows->keys())->pluck('full_name', 'id');
         $commissions = $withCommissions
             ? DB::table('commissions')->where('company_id', $this->companyId)->whereBetween('accrued_at', [$this->monthStart, $this->today->copy()->endOfDay()])
+                ->when($this->branchId, fn ($q) => $q->whereIn('sale_id', DB::table('sales')->where('branch_id', $this->branchId)->select('id')))
                 ->groupBy('personal_id')->selectRaw('personal_id, SUM(amount) as total')->pluck('total', 'personal_id')
             : collect();
 
@@ -114,6 +116,7 @@ class AnalysisReport
             'clients'  => DB::table('sales as s')->join('clients as c', 'c.id', '=', 's.client_id')
                 ->where('s.company_id', $this->companyId)->where('s.status', 'completada')->whereNull('s.deleted_at')
                 ->whereBetween('s.sale_date', [$from, $this->today->copy()->endOfDay()])
+                ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
                 ->groupBy('c.id', 'c.full_name')
                 ->selectRaw('c.full_name as name, SUM(s.total - s.returned_total) as amount, COUNT(*) as qty')
                 ->orderByDesc('amount')->limit(10)->get()->map(fn ($r) => $this->topRow($r))->all(),
@@ -128,6 +131,7 @@ class AnalysisReport
     {
         $daily = DB::table('sales')->where('company_id', $this->companyId)->where('status', 'completada')->whereNull('deleted_at')
             ->whereBetween('sale_date', [$from, $this->today->copy()->endOfDay()])
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupByRaw('DATE(sale_date)')
             ->selectRaw('DATE(sale_date) as day, SUM(total) as amount, COUNT(*) as qty')->get()
             ->mapWithKeys(fn ($r) => [$r->day => ['amount' => (float) $r->amount, 'count' => (float) $r->qty]])->all();
@@ -161,6 +165,7 @@ class AnalysisReport
     {
         $returns = DB::table($table)->where('company_id', $this->companyId)
             ->whereBetween('return_date', [$from, $this->today->copy()->endOfDay()])
+            ->when($this->branchId && $table === 'sale_returns', fn ($q) => $q->whereIn('sale_id', DB::table('sales')->where('branch_id', $this->branchId)->select('id')))
             ->groupByRaw('DATE(return_date)')
             ->selectRaw('DATE(return_date) as day, SUM(total) as amount')->pluck('amount', 'day');
 
@@ -177,7 +182,8 @@ class AnalysisReport
         return DB::table('sale_details as d')->join('sales as s', 's.id', '=', 'd.sale_id')
             ->where('s.company_id', $this->companyId)->where('s.status', 'completada')
             ->whereNull('s.deleted_at')->whereNull('d.deleted_at')
-            ->whereBetween('s.sale_date', [$from, $this->today->copy()->endOfDay()]);
+            ->whereBetween('s.sale_date', [$from, $this->today->copy()->endOfDay()])
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId));
     }
 
     // ---- Armado ----
@@ -257,6 +263,7 @@ class AnalysisReport
     {
         return DB::table('sales')->where('company_id', $this->companyId)->where('status', 'completada')->whereNull('deleted_at')
             ->whereBetween('sale_date', [$this->monthStart, $this->today->copy()->endOfDay()])
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupByRaw('HOUR(created_at)')
             ->selectRaw('HOUR(created_at) as h, SUM(total) as amount, COUNT(*) as qty')
             ->get()->map(fn ($r) => [

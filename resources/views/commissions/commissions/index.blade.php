@@ -25,6 +25,8 @@
             <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
         @endif
 
+        @include('layouts.partials.branch_filter', ['note' => 'Su personal y quien no tiene sucursal, con todo lo que se les debe.'])
+
         @include('finance.partials.commissions_owed', ['owed' => $owed, 'setting' => $setting])
 
         {{-- Filtros --}}

@@ -20,15 +20,21 @@ class PersonalController extends Controller
     public function index()
     {
         $authUser = auth()->user();
-        $query = Personal::with(['cargo.role', 'company', 'user'])->latest();
+        $query = Personal::with(['cargo.role', 'company', 'user', 'branch'])->latest();
 
         if (!$authUser->is_super_admin) {
             $query->where('company_id', $authUser->getCurrentCompany()?->id);
         }
 
-        $personals = $query->paginate(15);
+        // Sucursal elegida: su personal y el que no tiene sucursal (trabaja en todas).
+        $companyId = $authUser->getCurrentCompany()?->id;
+        $branches = $companyId ? \App\Support\BranchFilter::options($companyId) : [];
+        $branchId = $companyId ? \App\Support\BranchFilter::current(request(), $companyId) : null;
+        \App\Support\BranchFilter::staff($query, $branchId);
 
-        return view('staff.personal.index', compact('personals'));
+        $personals = $query->paginate(15)->withQueryString();
+
+        return view('staff.personal.index', compact('personals', 'branches', 'branchId'));
     }
 
     public function create()

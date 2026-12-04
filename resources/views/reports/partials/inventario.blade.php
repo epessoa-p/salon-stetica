@@ -20,6 +20,9 @@
             <a class="btn btn-sm {{ $selected === $w['id'] ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ $link($w['id']) }}">{{ $w['name'] }}</a>
         @endforeach
     </div>
+@elseif($selected && count($inventory['warehouses']) === 1)
+    {{-- Sucursal fija: solo su almacén. --}}
+    <p class="small mb-3"><i class="bi bi-lock-fill text-muted"></i> Almacén: <strong>{{ $inventory['warehouses'][0]['name'] }}</strong></p>
 @endif
 
 <div class="row g-3 mb-3">

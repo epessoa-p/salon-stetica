@@ -166,6 +166,17 @@ class CashMovement extends Model
         return false;
     }
 
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class)->withoutGlobalScopes();
+    }
+
+    /** Sucursal del movimiento: la anotada o la de la caja donde se registró. */
+    public function branchName(): ?string
+    {
+        return $this->branch?->name ?? $this->session?->register?->branch?->name;
+    }
+
     public function session(): BelongsTo
     {
         return $this->belongsTo(CashSession::class, 'cash_session_id');

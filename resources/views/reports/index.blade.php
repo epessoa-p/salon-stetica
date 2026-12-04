@@ -21,7 +21,7 @@
             @foreach($available as $key => $label)
                 <li class="nav-item">
                     <a class="nav-link {{ $type === $key ? 'active' : '' }}"
-                       href="{{ route('reports.index', ['type' => $key, 'from' => $from, 'to' => $to]) }}">{{ $label }}</a>
+                       href="{{ route('reports.index', array_filter(['type' => $key, 'from' => $from, 'to' => $to, 'branch' => $branchId])) }}">{{ $label }}</a>
                 </li>
             @endforeach
         </ul>
@@ -29,6 +29,7 @@
         {{-- Filtro de fechas --}}
         <form method="GET" class="card border-0 shadow-sm mb-3">
             <input type="hidden" name="type" value="{{ $type }}">
+            @if($byBranch && $branchId)<input type="hidden" name="branch" value="{{ $branchId }}">@endif
             @if($type === 'ganancias')<input type="hidden" name="scope" value="{{ $profit['scope'] }}">@endif
             @if($type === 'inventario' && !empty($inventory['warehouse_id']))
                 <input type="hidden" name="warehouse" value="{{ $inventory['warehouse_id'] }}">
@@ -50,12 +51,14 @@
                     </div>
                     <div class="col-md-6 d-flex gap-2">
                         <button class="btn btn-outline-primary" type="submit"><i class="bi bi-funnel"></i> Aplicar</button>
-                        <a href="{{ route('reports.index', ['type' => $type]) }}" class="btn btn-light border">Mes actual</a>
+                        <a href="{{ route('reports.index', array_filter(['type' => $type, 'branch' => $byBranch ? $branchId : null])) }}" class="btn btn-light border">Mes actual</a>
                         <button type="button" class="btn btn-light border ms-auto" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
                     </div>
                 </div>
             </div>
         </form>
+
+        @include('reports.partials._branch_filter')
 
         @if($type === 'ganancias')
             @include('reports.partials.ganancias')

@@ -62,24 +62,33 @@ class ManagementController extends ApiController
             // Multimoneda: monedas sin tipo de cambio de hoy (aviso del día).
             'fx_missing' => app(\App\Services\ExchangeRates::class)->missing($company->id)];
 
+        // Sucursal: ventas, citas, cajas y equipo de esa sucursal. Cobros pendientes,
+        // clientes e inventario son de todo el salón.
+        $branchId = \App\Support\BranchFilter::resolve($company->id, request('branch_id'));
+        $data['branches'] = \App\Support\BranchFilter::options($company->id);
+        $data['branch_id'] = $branchId;
+        $onBranch = fn ($q, string $column = 'branch_id') => $branchId ? $q->where($column, $branchId) : $q;
+        $returns = fn () => SaleReturn::where('company_id', $company->id)
+            ->when($branchId, fn ($q) => $q->whereIn('sale_id', DB::table('sales')->where('branch_id', $branchId)->select('id')));
+
         if ($show['sales']) {
-            $todaySales = Sale::where('company_id', $company->id)->where('status', 'completada')->whereDate('sale_date', $today);
-            $returnsToday = (float) SaleReturn::where('company_id', $company->id)->whereDate('return_date', $today)->sum('total');
+            $todaySales = $onBranch(Sale::where('company_id', $company->id)->where('status', 'completada')->whereDate('sale_date', $today));
+            $returnsToday = (float) $returns()->whereDate('return_date', $today)->sum('total');
             $data['sales'] = [
                 'today'        => round((float) (clone $todaySales)->sum('total') - $returnsToday, 2),
                 'today_count'  => (clone $todaySales)->count(),
                 'tips_today'   => round((float) (clone $todaySales)->sum('tip'), 2),
-                'month'        => round((float) Sale::where('company_id', $company->id)->where('status', 'completada')->where('sale_date', '>=', $monthStart)->sum('total')
-                    - (float) SaleReturn::where('company_id', $company->id)->where('return_date', '>=', $monthStart)->sum('total'), 2),
+                'month'        => round((float) $onBranch(Sale::where('company_id', $company->id)->where('status', 'completada')->where('sale_date', '>=', $monthStart))->sum('total')
+                    - (float) $returns()->where('return_date', '>=', $monthStart)->sum('total'), 2),
                 'by_method'    => (clone $todaySales)->selectRaw('payment_method, SUM(total) AS amount, COUNT(*) AS n')->groupBy('payment_method')->get()
                     ->map(fn ($r) => ['method' => PaymentMethod::label($r->payment_method, $company->id), 'amount' => round((float) $r->amount, 2), 'count' => (int) $r->n])->values(),
-                'last'         => Sale::with('client')->where('company_id', $company->id)->where('status', 'completada')->latest('sale_date')->limit(5)->get()
+                'last'         => $onBranch(Sale::with('client')->where('company_id', $company->id)->where('status', 'completada'))->latest('sale_date')->limit(5)->get()
                     ->map(fn ($s) => ['number' => $s->sale_number, 'client' => $s->clientDisplay(), 'total' => (float) $s->total, 'at' => $s->sale_date?->toIso8601String()])->values(),
             ];
         }
 
         if ($show['agenda']) {
-            $appts = Appointment::with(['client', 'service', 'specialist'])->where('company_id', $company->id)->whereDate('starts_at', $today)->orderBy('starts_at')->get();
+            $appts = $onBranch(Appointment::with(['client', 'service', 'specialist'])->where('company_id', $company->id)->whereDate('starts_at', $today))->orderBy('starts_at')->get();
             $data['agenda'] = [
                 'total'     => $appts->count(),
                 'pending'   => $appts->whereIn('status', ['pendiente', 'confirmada'])->count(),
@@ -92,13 +101,15 @@ class ManagementController extends ApiController
 
         if ($show['cash']) {
             $data['cash'] = CashSession::with('register')->where('status', 'open')
-                ->whereHas('register', fn ($q) => $q->where('company_id', $company->id))->get()
+                ->whereHas('register', fn ($q) => $onBranch($q->where('company_id', $company->id)))->get()
                 ->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name ?? 'Caja', 'opened_at' => $s->opened_at?->toIso8601String(), 'expected' => round($s->expectedBalance(), 2)])
                 ->values();
         }
 
         if ($show['team']) {
-            $board = collect($this->attendance->board($company->id));
+            // Con sucursal: su personal y el que no tiene sucursal asignada.
+            $board = collect($this->attendance->board($company->id))
+                ->filter(fn ($row) => !$branchId || !$row['personal']->branch_id || (int) $row['personal']->branch_id === $branchId)->values();
             $data['team'] = [
                 'working' => $board->where('state', 'working')->count(),
                 'late'    => $board->where('state', 'late')->count(),

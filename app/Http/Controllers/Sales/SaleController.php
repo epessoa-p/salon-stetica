@@ -48,13 +48,22 @@ class SaleController extends Controller
             return view('sales.sales.index', ['sales' => null, 'noCompany' => true]);
         }
 
-        $sales = Sale::with(['client'])
+        // Sucursal elegida (la misma del Panel, la Agenda y Reportes).
+        $branchId = \App\Support\BranchFilter::current($request, $companyId);
+
+        $sales = Sale::with(['client', 'branch'])
             ->where('company_id', $companyId)
             ->when(!$this->canViewAllSales(), fn ($q) => $q->where('created_by', auth()->id()))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->latest('sale_date')
-            ->paginate(15);
+            ->paginate(15)->withQueryString();
 
-        return view('sales.sales.index', ['sales' => $sales, 'noCompany' => false]);
+        return view('sales.sales.index', [
+            'sales'     => $sales,
+            'noCompany' => false,
+            'branches'  => \App\Support\BranchFilter::options($companyId),
+            'branchId'  => $branchId,
+        ]);
     }
 
     public function show(Sale $sale)

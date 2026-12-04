@@ -34,7 +34,8 @@ class FinanceReport
     protected Carbon $from;
     protected Carbon $to;
 
-    public function __construct(protected int $companyId, Carbon $from, Carbon $to)
+    /** $branchId: solo para «Cierres» (las cuentas y movimientos son de todo el salón). */
+    public function __construct(protected int $companyId, Carbon $from, Carbon $to, protected ?int $branchId = null)
     {
         $this->from = $from->copy()->startOfDay();
         $this->to = $to->copy()->endOfDay();
@@ -298,7 +299,8 @@ class FinanceReport
     /** Todo turno que estuvo abierto en algún momento del período. */
     protected function closings(): array
     {
-        $registerIds = Caja::withoutGlobalScopes()->where('company_id', $this->companyId)->pluck('id');
+        $registerIds = Caja::withoutGlobalScopes()->where('company_id', $this->companyId)
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))->pluck('id');
 
         $query = CashSession::query()->whereIn('cash_register_id', $registerIds)
             ->where('opened_at', '<=', $this->to)

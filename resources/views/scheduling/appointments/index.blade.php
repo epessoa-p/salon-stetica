@@ -20,6 +20,7 @@
             <i class="bi bi-info-circle-fill"></i> La agenda se gestiona dentro de una empresa. Selecciona o ingresa a una empresa para ver sus citas.
         </div>
     @else
+        @include('layouts.partials.branch_filter')
         <form method="GET" class="card border-0 shadow-sm mb-3">
             <div class="card-body py-3">
                 <div class="row g-2 align-items-end">
@@ -72,7 +73,10 @@
                                     </td>
                                     <td>{{ $appt->client?->full_name ?? '—' }}</td>
                                     <td>{{ $appt->service?->name ?? '—' }}</td>
-                                    <td>{{ $appt->specialist?->full_name ?? '—' }}</td>
+                                    <td>
+                                        {{ $appt->specialist?->full_name ?? '—' }}
+                                        @if(count($branches ?? []) && !$branchId && $appt->branch)<div class="small text-muted"><i class="bi bi-shop"></i> {{ $appt->branch->name }}</div>@endif
+                                    </td>
                                     <td class="text-end fw-semibold">{{ number_format($appt->price, 2) }}</td>
                                     <td class="text-center">
                                         <div class="dropdown">

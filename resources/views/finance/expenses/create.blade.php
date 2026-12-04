@@ -77,7 +77,7 @@
                             <label class="form-label">Sucursal</label>
                             <select name="branch_id" class="form-select">
                                 <option value="">Según la caja o el usuario</option>
-                                @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string) old('branch_id') === (string) $b->id)>{{ $b->name }}</option>@endforeach
+                                @foreach($branches as $b)<option value="{{ $b->id }}" @selected((string) old('branch_id', $presetBranch ?? '') === (string) $b->id)>{{ $b->name }}</option>@endforeach
                             </select>
                         </div>
                     @endif

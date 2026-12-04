@@ -68,16 +68,18 @@ class ExpensesController extends ApiController
             'from'  => ['nullable', 'date'],
             'to'    => ['nullable', 'date', 'after_or_equal:from'],
             'group' => ['nullable', 'in:general,proveedor,personal,basicos'],
+            'branch_id' => ['nullable', 'integer'],
         ], ['to.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.']);
 
         $companyId = $this->company()->id;
         $from = $data['from'] ?? today()->startOfMonth()->toDateString();
         $to = $data['to'] ?? today()->toDateString();
 
-        $query = CashMovement::with(['session.register', 'account', 'supplierRef', 'personal', 'expenseCategory'])
+        $branchId = \App\Support\BranchFilter::resolve($companyId, $data['branch_id'] ?? null);
+        $query = \App\Support\BranchFilter::cashMovements(CashMovement::with(['session.register.branch', 'branch', 'account', 'supplierRef', 'personal', 'expenseCategory'])
             ->notTransfer()->where('company_id', $companyId)->where('type', 'egreso')
             ->whereBetween('movement_date', [$from, $to])
-            ->inExpenseGroup($data['group'] ?? null);
+            ->inExpenseGroup($data['group'] ?? null), $branchId);
 
         $canCancel = $this->can('expenses.delete');
 
@@ -90,6 +92,8 @@ class ExpensesController extends ApiController
             'expenses' => $query->orderByDesc('movement_date')->orderByDesc('id')->limit(100)->get()
                 ->map(fn (CashMovement $m) => $this->row($m, $canCancel))->values(),
             'can'      => ['create' => $this->can('expenses.create')],
+            'branches' => \App\Support\BranchFilter::options($companyId),
+            'branch_id' => $branchId,
         ]);
     }
 
@@ -241,13 +245,16 @@ class ExpensesController extends ApiController
             return $this->forbidden();
         }
 
-        $rows = app(CommissionService::class)->pendingAll($this->company()->id);
+        $companyId = $this->company()->id;
+        $branchId = \App\Support\BranchFilter::resolve($companyId, request('branch_id'));
+        $rows = app(CommissionService::class)->pendingAll($companyId, $branchId);
 
         return response()->json([
             'people' => $rows,
             'total'  => round(collect($rows)->sum('total'), 2),
             'count'  => collect($rows)->sum('count'),
             'can'    => ['pay' => $this->can('commissions.pay')],
+            'branch_id' => $branchId,
         ]);
     }
 
@@ -326,6 +333,7 @@ class ExpensesController extends ApiController
             'source'        => $m->account ? ['type' => 'cuenta', 'name' => $m->account->name]
                 : ($m->session ? ['type' => 'caja', 'name' => $m->session->register?->name ?? 'Caja'] : null),
             'paid_to'       => $m->supplierRef?->name ?? $m->personal?->full_name,
+            'branch'        => $m->branchName(),
             'cancelled'     => $m->isCancelled(),
             'cancel_reason' => $m->cancel_reason,
             'can_cancel'    => $canCancel && !$m->isCancelled() && !$m->isGenerated(),

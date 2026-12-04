@@ -37,6 +37,7 @@ class AgendaController extends ApiController
             'date'        => ['nullable', 'date'],
             'days'        => ['nullable', 'integer', 'min:1', 'max:31'],
             'personal_id' => ['nullable', 'integer'],
+            'branch_id'   => ['nullable', 'integer'],
         ]);
 
         $own = $this->ownPersonal();
@@ -50,9 +51,14 @@ class AgendaController extends ApiController
         $from = Carbon::parse($data['date'] ?? today())->startOfDay();
         $to = $from->copy()->addDays(($data['days'] ?? 1) - 1)->endOfDay();
 
-        $items = Appointment::with(['client', 'service', 'specialist'])
-            ->where('company_id', $this->company()->id)
+        // Sucursal: solo al ver al equipo (las citas propias se ven todas).
+        $companyId = $this->company()->id;
+        $branchId = $all && !$personalId ? \App\Support\BranchFilter::resolve($companyId, $data['branch_id'] ?? null) : null;
+
+        $items = Appointment::with(['client', 'service', 'specialist', 'branch'])
+            ->where('company_id', $companyId)
             ->when($personalId, fn ($q) => $q->where('personal_id', $personalId))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->whereBetween('starts_at', [$from, $to])
             ->orderBy('starts_at')
             ->get();
@@ -61,6 +67,8 @@ class AgendaController extends ApiController
             'from'         => $from->toDateString(),
             'to'           => $to->toDateString(),
             'personal_id'  => $personalId,
+            'branches'     => $all ? \App\Support\BranchFilter::options($companyId) : [],
+            'branch_id'    => $branchId,
             'schedule'     => $personalId ? $this->schedules->rangeFor($personalId, $from, $to) : null,
             'appointments' => $items->map(fn ($a) => self::appointment($a, $own))->values(),
         ]);
@@ -215,6 +223,7 @@ class AgendaController extends ApiController
             'client'           => $a->client ? ['id' => $a->client->id, 'name' => $a->client->full_name, 'phone' => $a->client->phone] : null,
             'service'          => $a->service ? ['id' => $a->service->id, 'name' => $a->service->name] : null,
             'personal'         => $a->specialist ? ['id' => $a->specialist->id, 'name' => $a->specialist->full_name] : null,
+            'branch'           => $a->relationLoaded('branch') ? $a->branch?->name : null,
         ];
     }
 }

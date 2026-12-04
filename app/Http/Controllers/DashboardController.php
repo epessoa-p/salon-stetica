@@ -12,6 +12,7 @@ use App\Models\Sale;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Support\BranchFilter;
 
 class DashboardController extends Controller
 {
@@ -49,15 +50,23 @@ class DashboardController extends Controller
             'caja'       => $can('finance', 'cash.view'),
         ];
 
-        $data = ['company' => $company, 'show' => $show];
+        // Sucursal elegida (se recuerda al pasar a Agenda o Reportes). Clientes e
+        // inventario son de todo el salón.
+        $branches = $company ? BranchFilter::options($company->id) : [];
+        $branchId = $company ? BranchFilter::current(request(), $company->id) : null;
+        $onBranch = fn ($q, string $column = 'branch_id') => $branchId ? $q->where($column, $branchId) : $q;
+        $returns = fn () => \App\Models\SaleReturn::query()
+            ->when($branchId, fn ($q) => $q->whereHas('sale', fn ($s) => $s->withoutGlobalScopes()->where('branch_id', $branchId)));
+
+        $data = ['company' => $company, 'show' => $show, 'branches' => $branches, 'branchId' => $branchId];
 
         // — Agenda: citas de hoy —
         if ($show['agenda']) {
-            $data['citasHoy'] = Appointment::whereDate('starts_at', $today)->count();
-            $data['citasPendientes'] = Appointment::whereDate('starts_at', $today)
+            $data['citasHoy'] = $onBranch(Appointment::whereDate('starts_at', $today))->count();
+            $data['citasPendientes'] = $onBranch(Appointment::whereDate('starts_at', $today))
                 ->whereIn('status', ['pendiente', 'confirmada'])->count();
-            $data['citasHoyList'] = Appointment::with(['client', 'service', 'specialist'])
-                ->whereDate('starts_at', $today)
+            $data['citasHoyList'] = $onBranch(Appointment::with(['client', 'service', 'specialist'])
+                ->whereDate('starts_at', $today))
                 ->orderBy('starts_at')
                 ->limit(8)
                 ->get();
@@ -65,16 +74,16 @@ class DashboardController extends Controller
 
         // — Ventas del día y del mes —
         if ($show['ventas']) {
-            $ventasHoy = Sale::where('status', 'completada')->whereDate('sale_date', $today);
+            $ventasHoy = $onBranch(Sale::where('status', 'completada')->whereDate('sale_date', $today));
             // Neto de devoluciones del mismo periodo.
             $data['ventasHoyTotal'] = (float) (clone $ventasHoy)->sum('total')
-                - (float) \App\Models\SaleReturn::whereDate('return_date', $today)->sum('total');
+                - (float) $returns()->whereDate('return_date', $today)->sum('total');
             $data['ventasHoyCount'] = (clone $ventasHoy)->count();
-            $data['ventasMesTotal'] = (float) Sale::where('status', 'completada')
-                ->where('sale_date', '>=', $monthStart)->sum('total')
-                - (float) \App\Models\SaleReturn::where('return_date', '>=', $monthStart)->sum('total');
-            $data['ultimasVentas'] = Sale::with('client')
-                ->where('status', 'completada')
+            $data['ventasMesTotal'] = (float) $onBranch(Sale::where('status', 'completada')
+                ->where('sale_date', '>=', $monthStart))->sum('total')
+                - (float) $returns()->where('return_date', '>=', $monthStart)->sum('total');
+            $data['ultimasVentas'] = $onBranch(Sale::with('client')
+                ->where('status', 'completada'))
                 ->latest('sale_date')->limit(5)->get();
         }
 
@@ -101,7 +110,7 @@ class DashboardController extends Controller
         if ($show['caja'] && $company) {
             $data['cajaAbierta'] = CashSession::with('register')
                 ->where('status', 'open')
-                ->whereHas('register', fn ($q) => $q->where('company_id', $company->id))
+                ->whereHas('register', fn ($q) => $onBranch($q->where('company_id', $company->id)))
                 ->first();
         }
 

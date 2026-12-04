@@ -74,7 +74,7 @@
                         <select name="branch_id" class="form-select">
                             <option value="">Sin sucursal</option>
                             @foreach($branches as $branch)
-                                <option value="{{ $branch->id }}" {{ (string) old('branch_id', $appointment?->branch_id) === (string) $branch->id ? 'selected' : '' }}>{{ $branch->name }}</option>
+                                <option value="{{ $branch->id }}" {{ (string) old('branch_id', $appointment?->branch_id ?? ($prefillBranch ?? null)) === (string) $branch->id ? 'selected' : '' }}>{{ $branch->name }}</option>
                             @endforeach
                         </select>
                     </div>

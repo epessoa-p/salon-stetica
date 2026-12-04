@@ -37,8 +37,11 @@ class ExpenseController extends Controller
         $categoryId = $request->integer('category') ?: null;
         $source = $request->input('source');
 
-        $query = CashMovement::with(['session.register', 'account', 'supplierRef', 'personal', 'expenseCategory'])
-            ->notTransfer()->where('company_id', $companyId)->where('type', 'egreso')
+        // Sucursal: los gastos con la sucursal anotada o hechos desde una caja de ella.
+        $branchId = \App\Support\BranchFilter::current($request, $companyId);
+
+        $query = \App\Support\BranchFilter::cashMovements(CashMovement::with(['session.register.branch', 'branch', 'account', 'supplierRef', 'personal', 'expenseCategory'])
+            ->notTransfer()->where('company_id', $companyId)->where('type', 'egreso'), $branchId)
             ->whereBetween('movement_date', [$from, $to])
             ->inExpenseGroup($group)
             ->when($categoryId, fn ($q) => $q->where('expense_category_id', $categoryId))
@@ -58,7 +61,9 @@ class ExpenseController extends Controller
             'categories' => ExpenseCategory::forCompany($companyId)->inGroup($group)->ordered()->get(),
             'setting'    => CompanySetting::current($companyId),
             'basics'     => $group === 'basicos' ? app(BasicServicesMonth::class)->for($companyId, BasicServicesMonth::parse($request->input('month'))) : null,
-            'owed'       => $showOwed ? app(CommissionService::class)->pendingAll($companyId) : null,
+            'owed'       => $showOwed ? app(CommissionService::class)->pendingAll($companyId, $branchId) : null,
+            'branches'   => \App\Support\BranchFilter::options($companyId),
+            'branchId'   => $branchId,
         ]);
     }
 
@@ -80,7 +85,10 @@ class ExpenseController extends Controller
             'selectedAccount' => $request->integer('account') ?: null,
             'suppliers'       => Supplier::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name']),
             'people'          => Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name']),
-            'branches'        => Branch::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name']),
+            'branches'        => Branch::where('company_id', $companyId)->where('active', true)
+                ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->whereKey($b))->orderBy('name')->get(['id', 'name']),
+            // Viene elegida la sucursal en la que se está trabajando.
+            'presetBranch'    => \App\Support\BranchFilter::current($request, $companyId),
             'sources'         => app(AccountService::class)->sourceOptions($companyId),
             'setting'         => CompanySetting::current($companyId),
         ]);

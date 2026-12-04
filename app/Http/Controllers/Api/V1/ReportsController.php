@@ -8,6 +8,7 @@ use App\Services\AnalysisReport;
 use App\Services\FinanceReport;
 use App\Services\InventoryReport;
 use App\Services\ProfitReport;
+use App\Support\BranchFilter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,6 +47,7 @@ class ReportsController extends ApiController
         $type = isset($available[$data['type'] ?? '']) ? $data['type'] : array_key_first($available);
         $from = Carbon::parse($data['from'] ?? today()->startOfMonth()->toDateString())->startOfDay();
         $to = Carbon::parse($data['to'] ?? today()->toDateString())->endOfDay();
+        $branch = $this->branchFilter($request, $company->id, in_array($type, BranchFilter::REPORTS, true));
 
         return response()->json([
             'available' => collect($available)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
@@ -53,8 +55,8 @@ class ReportsController extends ApiController
             'from'      => $from->toDateString(),
             'to'        => $to->toDateString(),
             'currency'  => CompanySetting::current($company->id)->currency_symbol,
-            'report'    => $web->build($type, $from, $to, $company->id),
-        ]);
+            'report'    => $web->build($type, $from, $to, $company->id, $branch['branch_id']),
+        ] + $branch);
     }
 
     /** Inventario de hoy: mismas reglas y datos que la pestaña de la web. */
@@ -103,10 +105,12 @@ class ReportsController extends ApiController
         [$from, $to] = isset($data['from'])
             ? [Carbon::parse($data['from']), Carbon::parse($data['to'] ?? today()->toDateString())]
             : FinanceReport::presetRange($data['preset'] ?? 'mes', $company->id);
+        // Solo «Cierres» se separa por sucursal.
+        $branch = $this->branchFilter($request, $company->id, ($data['tab'] ?? null) === 'cierres');
 
         return response()->json(
-            (new FinanceReport($company->id, $from, $to))->build($data['tab'] ?? 'resultados', $data['scope'] ?? 'caja', $data['dir'] ?? 'todos')
-            + ['currency' => CompanySetting::current($company->id)->currency_symbol, 'all_time' => ($data['preset'] ?? null) === 'todo' && !isset($data['from'])]
+            (new FinanceReport($company->id, $from, $to, $branch['branch_id']))->build($data['tab'] ?? 'resultados', $data['scope'] ?? 'caja', $data['dir'] ?? 'todos')
+            + ['currency' => CompanySetting::current($company->id)->currency_symbol, 'all_time' => ($data['preset'] ?? null) === 'todo' && !isset($data['from'])] + $branch
         );
     }
 
@@ -134,8 +138,8 @@ class ReportsController extends ApiController
             : ProfitReport::presetRange($data['preset'] ?? 'mes');
 
         return response()->json(
-            (new ProfitReport($company->id, $from, $to, $data['scope'] ?? 'ambos'))->build()
-            + ['currency' => CompanySetting::current($company->id)->currency_symbol]
+            (new ProfitReport($company->id, $from, $to, $data['scope'] ?? 'ambos', ($branch = $this->branchFilter($request, $company->id))['branch_id']))->build()
+            + ['currency' => CompanySetting::current($company->id)->currency_symbol] + $branch
         );
     }
 
@@ -163,6 +167,7 @@ class ReportsController extends ApiController
 
         $data = [
             'currency' => CompanySetting::current($company->id)->currency_symbol,
+            'branches' => BranchFilter::options($company->id),
             'tabs'     => collect($tabs)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
         ];
 
@@ -174,12 +179,30 @@ class ReportsController extends ApiController
             return $this->forbidden('No tienes acceso a esta pestaña.');
         }
 
-        $report = new AnalysisReport($company->id);
+        // Compras es de todo el salón; las demás pestañas se pueden ver por sucursal.
+        $branch = $this->branchFilter($request, $company->id, $tab !== 'compras');
+        $report = new AnalysisReport($company->id, $branch['branch_id']);
 
-        return response()->json($data + ['tab' => $tab] + match ($tab) {
+        return response()->json($data + $branch + ['tab' => $tab] + match ($tab) {
             'personal' => $report->personal($company->planAllows('commissions') && $this->can('commissions.view')),
             'top'      => $report->top(),
             default    => $report->series($tab),
         });
+    }
+
+    /**
+     * Filtro «Sucursal» para la app: las opciones (vacías si el salón tiene una
+     * sola) y la elegida. Si el reporte no se separa, branch_id es null y
+     * by_branch false, para que la app oculte el filtro.
+     */
+    protected function branchFilter(Request $request, int $companyId, bool $applies = true): array
+    {
+        $options = BranchFilter::options($companyId);
+
+        return [
+            'branches'  => $options,
+            'by_branch' => $applies && $options !== [],
+            'branch_id' => $applies ? BranchFilter::resolve($companyId, $request->input('branch_id')) : null,
+        ];
     }
 }

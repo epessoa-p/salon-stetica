@@ -64,7 +64,9 @@ class PosController extends Controller
             'specialists'      => Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name']),
             'defaultPrincipal' => Personal::where('company_id', $companyId)->where('user_id', $user->id)->value('id'),
             'paymentMethods'   => $this->paymentMethods($companyId),
-            'branches'         => Branch::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name']),
+            // Con la sucursal fija, solo la suya.
+            'branches'         => Branch::where('company_id', $companyId)->where('active', true)
+                ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->whereKey($b))->orderBy('name')->get(['id', 'name']),
             'defaultBranch'    => $defaultBranch,
             'openSessions'     => $openSessions,
             'canCreateClient'  => $user->is_super_admin || $user->hasPermissionInCompany('clients.create', $company),

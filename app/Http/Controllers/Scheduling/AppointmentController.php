@@ -10,6 +10,7 @@ use App\Models\Personal;
 use App\Models\Service;
 use App\Services\AppointmentService;
 use App\Services\ScheduleService;
+use App\Support\BranchFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -35,8 +36,12 @@ class AppointmentController extends Controller
         $date = $request->input('date');
         $search = trim((string) $request->input('q'));
 
-        $query = Appointment::with(['client', 'service', 'specialist'])
+        // Sucursal elegida (la misma del Panel y Reportes).
+        $branchId = BranchFilter::current($request, $companyId);
+
+        $query = Appointment::with(['client', 'service', 'specialist', 'branch'])
             ->where('company_id', $companyId)
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->orderBy('starts_at', 'desc');
 
         if ($status && array_key_exists($status, Appointment::STATUSES)) {
@@ -53,19 +58,25 @@ class AppointmentController extends Controller
             'appointments' => $query->paginate(15)->withQueryString(),
             'noCompany' => false,
             'filters' => compact('status', 'date', 'search'),
+            'branches' => BranchFilter::options($companyId),
+            'branchId' => $branchId,
         ]);
     }
 
     /** Vista de calendario. */
-    public function calendar()
+    public function calendar(Request $request)
     {
         $companyId = $this->companyId();
+        $branchId = $companyId ? BranchFilter::current($request, $companyId) : null;
 
         return view('scheduling.appointments.calendar', [
             'noCompany'   => !$companyId,
+            // Con una sucursal elegida, su personal y el que no tiene sucursal.
             'specialists' => $companyId
-                ? Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name'])
+                ? BranchFilter::staff(Personal::where('company_id', $companyId)->where('active', true), $branchId)->orderBy('full_name')->get(['id', 'full_name'])
                 : collect(),
+            'branches'    => $companyId ? BranchFilter::options($companyId) : [],
+            'branchId'    => $branchId,
         ]);
     }
 
@@ -78,6 +89,9 @@ class AppointmentController extends Controller
         }
 
         $query = Appointment::with(['client', 'service', 'specialist'])->where('company_id', $companyId);
+        if ($branchId = BranchFilter::current($request, $companyId)) {
+            $query->where('branch_id', $branchId);
+        }
 
         if ($request->filled('personal_id')) {
             $query->where('personal_id', $request->integer('personal_id'));
@@ -111,6 +125,7 @@ class AppointmentController extends Controller
         return view('scheduling.appointments.create', array_merge($this->formData(), [
             'appointment' => null,
             'prefillDate' => $request->input('date'),
+            'prefillBranch' => BranchFilter::current($request, $this->companyId()),
         ]));
     }
 
@@ -207,7 +222,8 @@ class AppointmentController extends Controller
             'clients' => Client::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(),
             'services' => Service::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(),
             'specialists' => Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(),
-            'branches' => Branch::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(),
+            'branches' => Branch::where('company_id', $companyId)->where('active', true)
+                ->when(BranchFilter::locked($companyId), fn ($q, $b) => $q->whereKey($b))->orderBy('name')->get(),
             'statuses' => Appointment::STATUSES,
         ];
     }

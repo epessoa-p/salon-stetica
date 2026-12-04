@@ -35,6 +35,8 @@
             <li class="nav-item"><a class="nav-link {{ $group === null ? 'active' : '' }}" href="{{ route('expenses.index') }}">Todos</a></li>
         </ul>
 
+        @include('layouts.partials.branch_filter', ['note' => 'Los pagos desde una cuenta sin sucursal anotada solo salen en «Todas».'])
+
         @if($owed !== null)
             @include('finance.partials.commissions_owed', ['owed' => $owed, 'setting' => $setting])
         @endif
@@ -144,7 +146,10 @@
                         <tbody>
                             @forelse($expenses as $m)
                                 <tr class="{{ $m->isCancelled() ? 'opacity-50' : '' }}">
-                                    <td class="ps-3 text-nowrap">{{ optional($m->movement_date)->format('d/m/Y') }}</td>
+                                    <td class="ps-3 text-nowrap">
+                                        {{ optional($m->movement_date)->format('d/m/Y') }}
+                                        @if(count($branches ?? []) && !$branchId && $m->branchName())<div class="small text-muted"><i class="bi bi-shop"></i> {{ $m->branchName() }}</div>@endif
+                                    </td>
                                     <td>
                                         <a href="{{ route('expenses.show', $m) }}" class="fw-semibold text-decoration-none {{ $m->isCancelled() ? 'text-decoration-line-through' : '' }}">{{ $m->concept }}</a>
                                         <div class="small text-muted">{{ $m->number }}{{ $m->reference && $m->reference !== $m->number ? ' · Ref: ' . $m->reference : '' }}</div>

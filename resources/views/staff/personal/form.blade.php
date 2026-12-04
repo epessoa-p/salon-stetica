@@ -63,7 +63,7 @@
                                         <option value="{{ $branch->id }}" {{ (string) old('branch_id', $personal?->branch_id) === (string) $branch->id ? 'selected' : '' }}>{{ $branch->name }}</option>
                                     @endforeach
                                 </select>
-                                <small class="text-muted">Sus ventas, citas y asistencia quedan en esta sucursal.</small>
+                                <small class="text-muted">Sus ventas, citas y asistencia quedan en esta sucursal. Si su cargo no tiene el permiso «Ver todas las sucursales», solo verá esta.</small>
                                 @error('branch_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             </div>
                         @endif

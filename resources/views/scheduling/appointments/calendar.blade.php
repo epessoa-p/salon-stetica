@@ -20,6 +20,7 @@
             <i class="bi bi-info-circle-fill"></i> La agenda se gestiona dentro de una empresa. Selecciona o ingresa a una empresa para ver su calendario.
         </div>
     @else
+        @include('layouts.partials.branch_filter')
         <div class="card border-0 shadow-sm">
             <div class="card-body">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -84,7 +85,7 @@
             },
             // Citas (filtradas por profesional) y, si se elige uno, su horario de fondo.
             eventSources: [
-                { url: '{{ route('appointments.events') }}', extraParams: function () { return { personal_id: person.value }; } },
+                { url: '{{ route('appointments.events') }}', extraParams: function () { return { personal_id: person.value, branch: {{ (int) $branchId }} }; } },
                 { url: '{{ route('appointments.schedule-events') }}', extraParams: function () { return { personal_id: person.value }; } }
             ],
             eventDisplay: 'block',

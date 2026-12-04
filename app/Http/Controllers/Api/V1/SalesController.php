@@ -147,10 +147,14 @@ class SalesController extends ApiController
         $day = $request->date('date') ?? today();
         $mine = !$all || $request->boolean('mine');
 
-        $sales = Sale::with('client')
+        // Sucursal: solo al ver las de todos (las propias se ven todas).
+        $branchId = $mine ? null : \App\Support\BranchFilter::resolve($company->id, $request->input('branch_id'));
+
+        $sales = Sale::with(['client', 'branch'])
             ->where('company_id', $company->id)
             ->whereDate('sale_date', $day)
             ->when($mine, fn ($q) => $q->where('created_by', auth()->id()))
+            ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->latest('sale_date')
             ->get();
         $valid = $sales->reject->isVoided();
@@ -160,6 +164,8 @@ class SalesController extends ApiController
             'currency' => CompanySetting::current($company->id)->currency_symbol,
             'scope'    => $mine ? 'mine' : 'all',
             'can_all'  => $all,
+            'branches' => $all ? \App\Support\BranchFilter::options($company->id) : [],
+            'branch_id' => $branchId,
             'totals'   => [
                 'count' => $valid->count(),
                 'total' => round((float) $valid->sum('total'), 2),
@@ -216,6 +222,7 @@ class SalesController extends ApiController
             'method'  => PaymentMethod::label($sale->payment_method, $sale->company_id),
             'status'  => $sale->isVoided() ? 'anulada' : ($sale->on_credit ? 'credito' : 'completada'),
             'at'      => $sale->sale_date?->toIso8601String(),
+            'branch'  => $sale->relationLoaded('branch') ? $sale->branch?->name : null,
         ];
     }
 

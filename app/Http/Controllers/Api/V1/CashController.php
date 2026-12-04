@@ -29,7 +29,8 @@ class CashController extends ApiController
             ->whereHas('register', fn ($q) => $q->where('company_id', $company->id))
             ->get()->keyBy('cash_register_id');
 
-        $registers = Caja::where('company_id', $company->id)->where('active', true)->orderBy('name')->get()
+        $registers = Caja::where('company_id', $company->id)->where('active', true)
+            ->when(\App\Support\BranchFilter::locked($company->id), fn ($q, $b) => $q->where('branch_id', $b))->orderBy('name')->get()
             ->map(fn ($c) => [
                 'id'      => $c->id,
                 'name'    => $c->name,

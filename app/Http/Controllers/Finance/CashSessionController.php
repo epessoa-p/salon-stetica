@@ -12,19 +12,27 @@ use Illuminate\Http\Request;
 class CashSessionController extends Controller
 {
     /** Listado de sesiones (arqueos) de la empresa. */
-    public function index()
+    public function index(Request $request)
     {
         $companyId = $this->companyId();
         if (!$companyId) {
             return view('finance.cash_sessions.index', ['sessions' => null, 'noCompany' => true]);
         }
 
-        $sessions = CashSession::with(['register', 'movements'])
-            ->whereHas('register', fn ($q) => $q->where('company_id', $companyId))
-            ->latest('opened_at')
-            ->paginate(15);
+        // Sucursal elegida: los turnos de sus cajas.
+        $branchId = \App\Support\BranchFilter::current($request, $companyId);
 
-        return view('finance.cash_sessions.index', ['sessions' => $sessions, 'noCompany' => false]);
+        $sessions = CashSession::with(['register.branch', 'movements'])
+            ->whereHas('register', fn ($q) => $q->where('company_id', $companyId)->when($branchId, fn ($r) => $r->where('branch_id', $branchId)))
+            ->latest('opened_at')
+            ->paginate(15)->withQueryString();
+
+        return view('finance.cash_sessions.index', [
+            'sessions'  => $sessions,
+            'noCompany' => false,
+            'branches'  => \App\Support\BranchFilter::options($companyId),
+            'branchId'  => $branchId,
+        ]);
     }
 
     /** Formulario de apertura de caja. */
@@ -36,7 +44,8 @@ class CashSessionController extends Controller
         }
 
         return view('finance.cash_sessions.create', [
-            'registers' => Caja::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(),
+            'registers' => Caja::where('company_id', $companyId)->where('active', true)
+                ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->where('branch_id', $b))->orderBy('name')->get(),
             'openRegisterIds' => $this->openRegisterIds($companyId),
         ]);
     }
@@ -55,7 +64,8 @@ class CashSessionController extends Controller
             'notes'            => ['nullable', 'string'],
         ]);
 
-        $register = Caja::where('id', $validated['cash_register_id'])->where('company_id', $companyId)->firstOrFail();
+        $register = Caja::where('id', $validated['cash_register_id'])->where('company_id', $companyId)
+            ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->where('branch_id', $b))->firstOrFail();
 
         // No permitir dos sesiones abiertas en la misma caja.
         if (CashSession::where('cash_register_id', $register->id)->where('status', 'open')->exists()) {

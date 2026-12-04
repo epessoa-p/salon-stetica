@@ -31,7 +31,14 @@ class CommissionController extends Controller
         [$from, $to] = $this->period($request);
         $personalId = $request->integer('personal_id') ?: null;
 
+        // Sucursal elegida: su personal y el que no tiene sucursal, con todo lo suyo.
+        $branchId = \App\Support\BranchFilter::current($request, $companyId);
+        $staffIds = $branchId ? \App\Support\BranchFilter::staff(Personal::where('company_id', $companyId), $branchId)->pluck('id') : null;
+
         $summary = $this->summary($companyId, $from, $to);
+        if ($staffIds) {
+            $summary = $summary->filter(fn ($row) => $staffIds->contains($row->personal_id))->values();
+        }
 
         $data = [
             'noCompany'   => false,
@@ -45,9 +52,11 @@ class CommissionController extends Controller
                 'tips'         => $summary->sum('tips'),
                 'tips_pending' => $summary->sum('tips_pending'),
             ],
-            'specialists' => Personal::where('company_id', $companyId)->orderBy('full_name')->get(),
+            'specialists' => \App\Support\BranchFilter::staff(Personal::where('company_id', $companyId), $branchId)->orderBy('full_name')->get(),
             'personal'    => null,
-            'owed'        => $this->service->pendingAll($companyId),
+            'owed'        => $this->service->pendingAll($companyId, $branchId),
+            'branches'    => \App\Support\BranchFilter::options($companyId),
+            'branchId'    => $branchId,
         ];
 
         if ($personalId) {

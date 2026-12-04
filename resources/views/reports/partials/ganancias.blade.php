@@ -11,13 +11,13 @@
 <div class="d-flex flex-wrap gap-2 mb-2">
     @foreach($presets as $key => $label)
         @php [$a, $b] = \App\Services\ProfitReport::presetRange($key); $isOn = $a->toDateString() === $from && $b->toDateString() === $to; @endphp
-        <a class="btn btn-sm {{ $isOn ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('reports.index', ['type' => 'ganancias', 'scope' => $scope, 'from' => $a->toDateString(), 'to' => $b->toDateString()]) }}">{{ $label }}</a>
+        <a class="btn btn-sm {{ $isOn ? 'btn-primary' : 'btn-outline-secondary' }}" href="{{ route('reports.index', array_filter(['type' => 'ganancias', 'scope' => $scope, 'from' => $a->toDateString(), 'to' => $b->toDateString(), 'branch' => $branchId ?? null])) }}">{{ $label }}</a>
     @endforeach
 </div>
 
 <div class="btn-group mb-3" role="group" aria-label="Qué incluir">
     @foreach(['ambos' => ['Ambos', 'bi-intersect'], 'productos' => ['Productos', 'bi-cart'], 'servicios' => ['Servicios', 'bi-scissors']] as $key => [$label, $icon])
-        <a class="btn btn-sm {{ $scope === $key ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('reports.index', ['type' => 'ganancias', 'scope' => $key, 'from' => $from, 'to' => $to]) }}"><i class="bi {{ $icon }}"></i> {{ $label }}</a>
+        <a class="btn btn-sm {{ $scope === $key ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('reports.index', array_filter(['type' => 'ganancias', 'scope' => $key, 'from' => $from, 'to' => $to, 'branch' => $branchId ?? null])) }}"><i class="bi {{ $icon }}"></i> {{ $label }}</a>
     @endforeach
 </div>
 

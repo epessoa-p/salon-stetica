@@ -45,22 +45,36 @@ class ReportController extends Controller
         $from = Carbon::parse($request->input('from', today()->startOfMonth()->toDateString()))->startOfDay();
         $to   = Carbon::parse($request->input('to', today()->toDateString()))->endOfDay();
 
+        // Sucursal: solo en los reportes que la guardan y si el salón tiene más de una.
+        $branches = \App\Support\BranchFilter::options($company->id);
+        $branchId = \App\Support\BranchFilter::current($request, $company->id);
+        // Finanzas solo se separa por sucursal en «Cierres» (las cajas son de una sucursal).
+        $byBranch = $branches && (in_array($type, \App\Support\BranchFilter::REPORTS, true)
+            || ($type === 'finanzas' && $request->input('tab') === 'cierres'));
+
         $data = [
             'noCompany' => false,
             'available' => $available,
             'type' => $type,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
+            'branches' => $branches,
+            'branchId' => $branchId,
+            'byBranch' => $byBranch,
         ];
+        $reportBranch = $byBranch ? $branchId : null;
 
         // Ganancias tiene su propia vista, la misma estructura que la app.
         if ($type === 'ganancias') {
             $scope = in_array($request->input('scope'), \App\Services\ProfitReport::SCOPES, true) ? $request->input('scope') : 'ambos';
-            $data['profit'] = (new \App\Services\ProfitReport($company->id, $from, $to, $scope))->build();
+            $data['profit'] = (new \App\Services\ProfitReport($company->id, $from, $to, $scope, $reportBranch))->build();
             $data['setting'] = \App\Models\CompanySetting::current($company->id);
         } elseif ($type === 'inventario') {
             $report = new InventoryReport($company->id);
-            $warehouse = \App\Models\Warehouse::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($request->integer('warehouse'))->value('id');
+            // Venir con una sucursal elegida abre el inventario de su almacén.
+            $warehouseParam = $request->has('warehouse') ? $request->integer('warehouse')
+                : ($branchId ? \App\Models\Branch::withoutGlobalScopes()->whereKey($branchId)->value('warehouse_id') : null);
+            $warehouse = \App\Models\Warehouse::withoutGlobalScopes()->where('company_id', $company->id)->whereKey($warehouseParam)->value('id');
             $data['inventory'] = $report->build($warehouse);
             $data['inventoryMovements'] = $report->movements($from, $to);
             $data['setting'] = \App\Models\CompanySetting::current($company->id);
@@ -68,18 +82,18 @@ class ReportController extends Controller
             $tab = in_array($request->input('tab'), FinanceReport::TABS, true) ? $request->input('tab') : 'resultados';
             $scope = in_array($request->input('scope'), FinanceReport::SCOPES, true) ? $request->input('scope') : 'caja';
             $dir = in_array($request->input('dir'), FinanceReport::DIRECTIONS, true) ? $request->input('dir') : 'todos';
-            $data['finance'] = (new FinanceReport($company->id, $from, $to))->build($tab, $scope, $dir);
+            $data['finance'] = (new FinanceReport($company->id, $from, $to, $tab === 'cierres' ? $reportBranch : null))->build($tab, $scope, $dir);
             $data['financeFirstDate'] = FinanceReport::firstDate($company->id)->toDateString();
             $data['company_id'] = $company->id;
             $data['setting'] = \App\Models\CompanySetting::current($company->id);
         } elseif ($type) {
-            $data['report'] = $this->build($type, $from, $to, $company->id);
+            $data['report'] = $this->build($type, $from, $to, $company->id, $reportBranch);
         }
 
         // Ventas, servicios y personal: los mismos gráficos comparativos de la app
         // (Análisis). Comparan semana y mes hasta hoy; no dependen del filtro de fechas.
         if (in_array($type, ['ventas', 'servicios', 'personal'], true)) {
-            $analysis = new AnalysisReport($company->id);
+            $analysis = new AnalysisReport($company->id, $reportBranch);
             $data['analysis'] = $type === 'personal'
                 ? $analysis->personal($this->canSeeCommissions($user, $company))
                 : $analysis->series($type);
@@ -95,24 +109,32 @@ class ReportController extends Controller
         $can = fn (string $feature, string $perm) => $company->planAllows($feature)
             && ($user->is_super_admin || $user->hasPermissionInCompany($perm, $company));
 
+        // Con la sucursal fija no se ofrecen los reportes que son de todo el salón.
+        $locked = \App\Support\BranchFilter::locked($company->id) !== null;
+
         return array_filter([
             'ventas'     => $can('sales', 'sales.view') ? 'Ventas' : null,
             'servicios'  => $can('catalog', 'services.view') ? 'Servicios' : null,
             'clientes'   => $can('crm', 'clients.view') ? 'Clientes' : null,
             'inventario' => $can('inventory', 'stock.view') ? 'Inventario' : null,
-            'compras'    => $can('purchasing', 'purchases.view') ? 'Compras' : null,
+            'compras'    => !$locked && $can('purchasing', 'purchases.view') ? 'Compras' : null,
             'personal'   => $can('sales', 'sales.view') && ($user->is_super_admin || $user->hasPermissionInCompany('personal.view', $company)) ? 'Personal' : null,
             'caja'       => $can('finance', 'cash.view') ? 'Caja' : null,
             'analisis'   => $can('sales', 'sales.view') ? 'Análisis' : null,
             'ganancias'  => $can('sales', 'sales.view') && $can('finance', 'cash.view') ? 'Ganancias' : null,
-            'finanzas'   => $can('finance', 'cash.view') && $can('finance', 'accounts.view') ? 'Finanzas' : null,
+            'finanzas'   => !$locked && $can('finance', 'cash.view') && $can('finance', 'accounts.view') ? 'Finanzas' : null,
         ]);
     }
 
+    /** Sucursal elegida en el reporte que se arma (null = todo el salón). */
+    protected ?int $branchId = null;
+
     /** Indicadores y tablas de un reporte (misma estructura en la web y la app). */
-    public function build(string $type, Carbon $from, Carbon $to, int $companyId): array
+    public function build(string $type, Carbon $from, Carbon $to, int $companyId, ?int $branchId = null): array
     {
-        return match ($type) {
+        $this->branchId = in_array($type, \App\Support\BranchFilter::REPORTS, true) ? $branchId : null;
+
+        $report = match ($type) {
             'ventas'     => $this->ventas($from, $to),
             'servicios'  => $this->servicios($from, $to),
             'clientes'   => $this->clientes($from, $to),
@@ -125,6 +147,41 @@ class ReportController extends Controller
             'analisis'   => $this->analisis($from, $to),
             default      => [],
         };
+
+        if ($this->branchId && $report) {
+            $name = \App\Models\Branch::withoutGlobalScopes()->whereKey($this->branchId)->value('name');
+            $report['branch'] = $name;
+            $note = $this->branchNote($type);
+            if ($note) {
+                $report['note'] = trim(($report['note'] ?? '') . ' ' . $note);
+            }
+        }
+
+        return $report;
+    }
+
+    /** Lo que sigue siendo de todo el salón aunque se elija una sucursal. */
+    protected function branchNote(string $type): ?string
+    {
+        return match ($type) {
+            'clientes' => 'Los clientes son de todo el salón: «Clientes nuevos» y «Clientes totales» no se separan por sucursal.',
+            'analisis' => '«Clientes nuevos» es de todo el salón.',
+            'caja'     => 'Las cuentas (banco, billeteras) son de todo el salón y no se muestran por sucursal.',
+            'ganancias' => 'Los gastos operativos cuentan los registrados en una caja o con la sucursal anotada.',
+            default    => null,
+        };
+    }
+
+    /** Aplica la sucursal elegida a una consulta (columna branch_id de la tabla). */
+    protected function onBranch($query, string $column = 'branch_id')
+    {
+        return $this->branchId ? $query->where($column, $this->branchId) : $query;
+    }
+
+    /** Devoluciones de ventas de la sucursal elegida. */
+    protected function returns()
+    {
+        return \App\Models\SaleReturn::query()->when($this->branchId, fn ($q) => $q->whereHas('sale', fn ($s) => $s->withoutGlobalScopes()->where('branch_id', $this->branchId)));
     }
 
     /**
@@ -138,10 +195,10 @@ class ReportController extends Controller
         $prevTo = $from->copy()->subSecond();
 
         $stats = function (Carbon $a, Carbon $b) {
-            $sales = Sale::where('status', 'completada')->whereBetween('sale_date', [$a, $b]);
-            $total = (float) (clone $sales)->sum('total') - (float) \App\Models\SaleReturn::whereBetween('return_date', [$a, $b])->sum('total');
+            $sales = $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$a, $b]));
+            $total = (float) (clone $sales)->sum('total') - (float) $this->returns()->whereBetween('return_date', [$a, $b])->sum('total');
             $count = (clone $sales)->count();
-            $appts = Appointment::whereBetween('starts_at', [$a, $b]);
+            $appts = $this->onBranch(Appointment::whereBetween('starts_at', [$a, $b]));
             $apptCount = (clone $appts)->count();
             $lost = (clone $appts)->whereIn('status', ['cancelada', 'no_show'])->count();
 
@@ -161,7 +218,7 @@ class ReportController extends Controller
         $money = fn ($n) => number_format((float) $n, 2);
 
         $weekdays = [1 => 'Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-        $base = fn () => Sale::where('status', 'completada')->whereBetween('sale_date', [$from, $to]);
+        $base = fn () => $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$from, $to]));
 
         return [
             'kpis' => [
@@ -203,7 +260,7 @@ class ReportController extends Controller
                     'head' => ['Profesional', 'Servicios', 'Total'],
                     'rows' => SaleItem::selectRaw('personal_id, SUM(CASE WHEN service_id IS NOT NULL THEN quantity ELSE 0 END) as servicios, SUM(total) as monto')
                         ->whereNotNull('personal_id')
-                        ->whereHas('sale', fn ($q) => $q->where('status', 'completada')->whereBetween('sale_date', [$from, $to]))
+                        ->whereHas('sale', fn ($q) => $this->onBranch($q->where('status', 'completada')->whereBetween('sale_date', [$from, $to])))
                         ->groupBy('personal_id')->orderByDesc('monto')->with('specialist')->limit(15)->get()
                         ->map(fn ($r) => [$r->specialist?->full_name ?? 'N/D', rtrim(rtrim(number_format($r->servicios, 2), '0'), '.'), $money($r->monto)])->all(),
                 ],
@@ -234,7 +291,7 @@ class ReportController extends Controller
 
     protected function profitTables(Carbon $from, Carbon $to, int $companyId): array
     {
-        $p = (new \App\Services\ProfitReport($companyId, $from, $to))->build();
+        $p = (new \App\Services\ProfitReport($companyId, $from, $to, 'ambos', $this->branchId))->build();
         $money = fn ($n) => number_format((float) $n, 2);
 
         return [
@@ -261,12 +318,12 @@ class ReportController extends Controller
 
     protected function ventas(Carbon $from, Carbon $to): array
     {
-        $base = fn () => Sale::where('status', 'completada')->whereBetween('sale_date', [$from, $to]);
+        $base = fn () => $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$from, $to]));
 
         $total = (float) $base()->sum('total');
         $count = $base()->count();
         // Las devoluciones restan en la fecha en que se hicieron (no en la de la venta).
-        $returned = (float) \App\Models\SaleReturn::whereBetween('return_date', [$from, $to])->sum('total');
+        $returned = (float) $this->returns()->whereBetween('return_date', [$from, $to])->sum('total');
 
         return [
             'kpis' => [
@@ -284,7 +341,7 @@ class ReportController extends Controller
                         ->groupBy('payment_method')->orderByDesc('monto')->get()
                         ->map(fn ($r) => [ucfirst($r->payment_method), $r->n, number_format($r->monto, 2)])->all(),
                 ],
-                ...(\App\Models\Branch::count() > 1 ? [[
+                ...(!$this->branchId && \App\Models\Branch::count() > 1 ? [[
                     'title' => 'Por sucursal',
                     'head' => ['Sucursal', 'Ventas', 'Total'],
                     'rows' => $base()->selectRaw('branch_id, COUNT(*) as n, SUM(total) as monto')
@@ -322,6 +379,7 @@ class ReportController extends Controller
             ->where('s.company_id', $companyId)->where('s.status', 'completada')
             ->whereNull('s.deleted_at')->whereNull('d.deleted_at')->whereNotNull('d.personal_id')
             ->whereBetween('s.sale_date', [$from, $to])
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
             ->groupBy('d.personal_id')
             ->selectRaw('d.personal_id as pid')
             ->selectRaw('SUM(CASE WHEN d.quantity > 0 THEN d.total * (d.quantity - d.returned_quantity) / d.quantity ELSE 0 END) as amount')
@@ -331,6 +389,7 @@ class ReportController extends Controller
 
         $appts = DB::table('appointments')->where('company_id', $companyId)->whereNull('deleted_at')
             ->whereNotNull('personal_id')->whereBetween('starts_at', [$from, $to])
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupBy('personal_id')
             ->selectRaw("personal_id, COUNT(*) as n, SUM(status = 'completada') as done, SUM(status IN ('cancelada', 'no_show')) as lost")
             ->get()->keyBy('personal_id');
@@ -339,8 +398,9 @@ class ReportController extends Controller
         $company = \App\Models\Company::find($companyId);
         $withCommissions = $user && $company && $this->canSeeCommissions($user, $company);
         $commissions = $withCommissions
-            ? DB::table('commissions')->where('company_id', $companyId)->whereBetween('accrued_at', [$from, $to])
-                ->groupBy('personal_id')->selectRaw('personal_id, SUM(amount) as total')->pluck('total', 'personal_id')
+            ? DB::table('commissions as m')->where('m.company_id', $companyId)->whereBetween('m.accrued_at', [$from, $to])
+                ->when($this->branchId, fn ($q) => $q->whereIn('m.sale_id', DB::table('sales')->where('branch_id', $this->branchId)->select('id')))
+                ->groupBy('m.personal_id')->selectRaw('m.personal_id, SUM(m.amount) as total')->pluck('total', 'personal_id')
             : collect();
 
         $ids = $sales->keys()->merge($appts->keys())->unique();
@@ -397,12 +457,13 @@ class ReportController extends Controller
         $vendidos = SaleItem::selectRaw('service_id, SUM(quantity - returned_quantity) as cantidad,'
                 . ' SUM(CASE WHEN quantity > 0 THEN total * (quantity - returned_quantity) / quantity ELSE 0 END) as monto')
             ->whereNotNull('service_id')
-            ->whereHas('sale', fn ($q) => $q->where('status', 'completada')->whereBetween('sale_date', [$from, $to]))
+            ->whereHas('sale', fn ($q) => $this->onBranch($q->where('status', 'completada')->whereBetween('sale_date', [$from, $to])))
             ->groupBy('service_id')->orderByDesc('monto')->with('service')->limit(15)->get();
 
         $citas = Appointment::selectRaw('service_id, COUNT(*) as n')
             ->whereNotNull('service_id')
             ->whereBetween('starts_at', [$from, $to])
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupBy('service_id')->orderByDesc('n')->with('service')->limit(15)->get();
 
         return [
@@ -433,6 +494,7 @@ class ReportController extends Controller
         $top = Sale::selectRaw('client_id, COUNT(*) as n, SUM(total) as monto')
             ->where('status', 'completada')->whereNotNull('client_id')
             ->whereBetween('sale_date', [$from, $to])
+            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupBy('client_id')->orderByDesc('monto')->with('client')->limit(15)->get();
 
         return [
@@ -517,11 +579,13 @@ class ReportController extends Controller
 
     protected function caja(Carbon $from, Carbon $to, int $companyId): array
     {
-        $ingresos = (float) CashMovement::notTransfer()->live()->where('type', 'ingreso')->whereBetween('movement_date', [$from, $to])->sum('amount');
-        $egresos  = (float) CashMovement::notTransfer()->live()->where('type', 'egreso')->whereBetween('movement_date', [$from, $to])->sum('amount');
+        $movements = fn () => \App\Support\BranchFilter::cashMovements(CashMovement::notTransfer()->live(), $this->branchId);
+        $ingresos = (float) $movements()->where('type', 'ingreso')->whereBetween('movement_date', [$from, $to])->sum('amount');
+        $egresos  = (float) $movements()->where('type', 'egreso')->whereBetween('movement_date', [$from, $to])->sum('amount');
 
         // Cuentas: saldo inicial, entradas, salidas y saldo final del período.
-        $accountRows = \App\Models\FinancialAccount::forCompany($companyId)->orderBy('name')->get()->map(function ($a) use ($from, $to) {
+        // Las cuentas son de todo el salón: con una sucursal elegida no se muestran.
+        $accountRows = $this->branchId ? [] : \App\Models\FinancialAccount::forCompany($companyId)->orderBy('name')->get()->map(function ($a) use ($from, $to) {
             $rows = $a->movements()->whereNull('voided_at')->whereDate('movement_date', '<=', $to->toDateString())->get();
             $opening = $rows->filter(fn ($m) => $m->movement_date->lt($from->copy()->startOfDay()))->sum(fn ($m) => $m->signedAmount());
             $period = $rows->filter(fn ($m) => !$m->movement_date->lt($from->copy()->startOfDay()));
@@ -534,7 +598,7 @@ class ReportController extends Controller
         $arqueos = CashSession::with('register')
             ->where('status', 'closed')
             ->whereBetween('closed_at', [$from, $to])
-            ->whereHas('register', fn ($q) => $q->where('company_id', $companyId))
+            ->whereHas('register', fn ($q) => $this->onBranch($q->where('company_id', $companyId)))
             ->orderByDesc('closed_at')->limit(15)->get();
 
         return [
@@ -547,16 +611,16 @@ class ReportController extends Controller
                 [
                     'title' => 'Por categoria',
                     'head' => ['Categoria', 'Tipo', 'Total'],
-                    'rows' => CashMovement::notTransfer()->live()->selectRaw('category, type, SUM(amount) as monto')
+                    'rows' => $movements()->selectRaw('category, type, SUM(amount) as monto')
                         ->whereBetween('movement_date', [$from, $to])
                         ->groupBy('category', 'type')->orderByDesc('monto')->get()
                         ->map(fn ($r) => [$r->category ?: 'Sin categoria', CashMovement::TYPES[$r->type] ?? $r->type, number_format($r->monto, 2)])->all(),
                 ],
-                [
+                ...($this->branchId ? [] : [[
                     'title' => 'Cuentas',
                     'head' => ['Cuenta', 'Saldo inicial', 'Entradas', 'Salidas', 'Saldo final'],
                     'rows' => $accountRows,
-                ],
+                ]]),
                 [
                     'title' => 'Arqueos cerrados',
                     'head' => ['Caja', 'Cierre', 'Esperado', 'Contado', 'Diferencia'],

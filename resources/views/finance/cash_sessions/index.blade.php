@@ -15,6 +15,7 @@
     @if($noCompany)
         <div class="alert alert-info d-flex align-items-center gap-2"><i class="bi bi-info-circle-fill"></i> La caja se gestiona dentro de una empresa.</div>
     @else
+        @include('layouts.partials.branch_filter')
         <div class="card border-0 shadow-sm">
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -33,7 +34,10 @@
                         <tbody>
                             @forelse($sessions as $s)
                                 <tr>
-                                    <td class="ps-3 fw-semibold">{{ $s->register?->name ?? '—' }}</td>
+                                    <td class="ps-3">
+                                        <span class="fw-semibold">{{ $s->register?->name ?? '—' }}</span>
+                                        @if(count($branches ?? []) && !$branchId && $s->register?->branch)<div class="small text-muted"><i class="bi bi-shop"></i> {{ $s->register->branch->name }}</div>@endif
+                                    </td>
                                     <td>{{ optional($s->opened_at)->format('d/m/Y H:i') }}</td>
                                     <td>{{ optional($s->closed_at)->format('d/m/Y H:i') ?: '—' }}</td>
                                     <td class="text-end">{{ number_format($s->opening_amount, 2) }}</td>

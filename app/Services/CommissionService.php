@@ -288,7 +288,8 @@ class CommissionService
      * Lo que se debe a cada persona, de cualquier fecha: lo pendiente no debe
      * depender de un filtro. Ordenado por nombre.
      */
-    public function pendingAll(int $companyId): array
+    /** $branchId: solo el personal de esa sucursal y el que no tiene sucursal (se le paga todo lo suyo). */
+    public function pendingAll(int $companyId, ?int $branchId = null): array
     {
         $commissions = Commission::withoutGlobalScopes()->where('company_id', $companyId)->pending()
             ->groupBy('personal_id')
@@ -299,7 +300,10 @@ class CommissionService
             ->selectRaw('personal_id, SUM(tip) as total, MIN(sale_date) as since')->get()->keyBy('personal_id');
 
         $ids = $commissions->keys()->merge($tips->keys())->unique();
-        $names = Personal::withoutGlobalScopes()->whereIn('id', $ids)->pluck('full_name', 'id');
+        $names = \App\Support\BranchFilter::staff(Personal::withoutGlobalScopes()->whereIn('id', $ids), $branchId)->pluck('full_name', 'id');
+        if ($branchId) {
+            $ids = $ids->filter(fn ($id) => isset($names[$id]))->values();
+        }
 
         return $ids->map(function ($id) use ($commissions, $tips, $names) {
             $c = $commissions->get($id);

@@ -30,6 +30,11 @@ class InventoryReport
 
     public function build(?int $warehouseId = null): array
     {
+        // Sucursal fija: solo el almacén de su sucursal.
+        $lockedWarehouse = \App\Support\BranchFilter::lockedWarehouse($this->companyId);
+        if ($lockedWarehouse) {
+            $warehouseId = $lockedWarehouse;
+        }
         $products = $this->products();
         $inPlace = $warehouseId ? $this->quantitiesIn($warehouseId) : null;
         $qty = fn ($p) => $inPlace === null ? (float) $p->current_stock : (float) ($inPlace[$p->id] ?? 0);
@@ -43,6 +48,7 @@ class InventoryReport
         return [
             'warehouse_id' => $warehouseId,
             'warehouses'   => DB::table('warehouses')->where('company_id', $this->companyId)->whereNull('deleted_at')->where('active', true)
+                ->when($lockedWarehouse, fn ($q) => $q->where('id', $lockedWarehouse))
                 ->orderBy('name')->get(['id', 'name'])->map(fn ($w) => ['id' => $w->id, 'name' => $w->name])->values()->all(),
             'summary' => [
                 'products' => $here->count(),

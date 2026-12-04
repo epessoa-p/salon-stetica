@@ -23,6 +23,8 @@
         @endif
     </div>
 
+    @include('layouts.partials.branch_filter', ['note' => 'También se muestra quien no tiene sucursal asignada.'])
+
     <div class="card border-0 shadow-sm">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -43,6 +45,9 @@
                                 <td class="ps-3">
                                     <div class="fw-semibold">{{ $personal->full_name }}</div>
                                     <small class="text-muted">{{ $personal->id_number ?: 'Sin documento' }}</small>
+                                    @if(count($branches ?? []))
+                                        <div class="small text-muted"><i class="bi bi-shop"></i> {{ $personal->branch?->name ?? 'Todas las sucursales' }}</div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ $personal->cargo?->name ?? '-' }}</span>
