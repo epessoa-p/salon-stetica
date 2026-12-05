@@ -39,6 +39,7 @@
                                 <th style="width:60px" class="text-center">Orden</th>
                                 <th>Forma de pago</th>
                                 <th>Código</th>
+                                <th>Moneda</th>
                                 @if(auth()->user()->is_super_admin)<th>Empresa</th>@endif
                                 <th class="text-center">Cuenta como efectivo</th>
                                 <th>Cuenta destino</th>
@@ -55,9 +56,18 @@
                                         <span class="fw-semibold">{{ $m->name }}</span>
                                         @if($m->is_default)<span class="badge bg-primary-subtle text-primary ms-1">Predeterminada</span>@endif
                                         @if($m->isSystem())<span class="badge bg-success-subtle text-success-emphasis ms-1">Siempre habilitado</span>@endif
-                                        @if($m->currency)<span class="badge bg-warning-subtle text-warning-emphasis ms-1" title="Se cobra en esta moneda, al tipo de cambio del día">{{ $m->currency }}</span>@endif
                                     </td>
                                     <td><code>{{ $m->code }}</code></td>
+                                    <td>
+                                        @if($m->currency)
+                                            <span class="badge bg-warning-subtle text-warning-emphasis" title="Se cobra en esta moneda, al tipo de cambio del día">{{ $m->currency }}</span>
+                                            <span class="small text-muted d-block">{{ \App\Models\CompanySetting::currencyName($m->currency) }}</span>
+                                        @else
+                                            @php($base = $baseByCompany[$m->company_id] ?? null)
+                                            <span class="badge bg-light text-dark border" title="Moneda principal del salón">{{ $base ?: '—' }}</span>
+                                            <span class="small text-muted d-block">Moneda base</span>
+                                        @endif
+                                    </td>
                                     @if(auth()->user()->is_super_admin)<td class="text-muted small">{{ $m->company?->name ?: '-' }}</td>@endif
                                     <td class="text-center">
                                         @if($m->affects_cash)

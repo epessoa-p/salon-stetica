@@ -25,6 +25,9 @@ class PaymentMethodController extends Controller
             'methods'   => $methods,
             'companyId' => $this->companyId(),
             'fallback'  => PaymentMethod::fallbackOptions(),
+            // Moneda base de cada empresa, para las formas que cobran en la base.
+            'baseByCompany' => $methods->pluck('company_id')->unique()->filter()
+                ->mapWithKeys(fn ($id) => [$id => strtoupper((string) (\App\Models\CompanySetting::current($id)->currency ?: 'BOB'))]),
         ]);
     }
 

@@ -358,6 +358,9 @@
 
     /* El ticket queda a la vista mientras se recorre el catálogo */
     .pos-ticket {
+        /* Borde de color para separarlo del catálogo a primera vista */
+        border-left: 4px solid #A85585;
+        box-shadow: 0 2px 10px rgba(168, 85, 133, .12);
         position: sticky;
         top: .75rem;
         max-height: calc(100vh - 1.5rem);
