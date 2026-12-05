@@ -64,9 +64,10 @@
                     <div class="col-md-6">
                         <label class="form-label">Importe <span class="text-danger">*</span></label>
                         <div class="input-group">
-                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                            <span class="input-group-text" data-amount-symbol data-base="{{ $setting->currency_symbol }}">{{ $setting->currency_symbol }}</span>
                             <input type="number" step="0.01" min="0.01" name="amount" id="exp-amount" class="form-control no-uppercase" value="{{ old('amount', $presetAmount) }}" required>
                         </div>
+                        <div class="form-text text-primary d-none" data-amount-currency-hint></div>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label">Fecha <span class="text-danger">*</span></label>

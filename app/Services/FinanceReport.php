@@ -107,6 +107,8 @@ class FinanceReport
             'profit'  => round($income['total'] - $expense['total'], 2),
             'capital' => ['added' => round((float) $capital->added, 2), 'taken' => round((float) $capital->taken, 2)],
             'sales_without_cash' => ['count' => (int) $unregistered->n, 'amount' => round((float) $unregistered->amount, 2)],
+            // Multimoneda: lo cobrado en cada moneda (ventas y abonos) con su equivalente.
+            'by_currency' => app(CollectedByCurrency::class)->rows($this->companyId, $this->from, $this->to),
             'note'    => 'Cuenta el dinero que entró y salió en el período: una compra cuenta cuando se paga y una venta fiada, cuando se cobra. Por eso no coincide con el reporte de Ganancias.',
         ];
     }

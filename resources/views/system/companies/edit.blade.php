@@ -61,7 +61,7 @@
                              style="height: 60px; width: 60px; object-fit: cover; border-radius: 8px; border: 1px solid #ddd;">
                     </div>
                 @endif
-                <input type="file" id="logo" name="logo" accept="image/*" class="form-control no-uppercase @error('logo') is-invalid @enderror">
+                <input type="file" id="logo" name="logo" accept="image/*" data-camera class="form-control no-uppercase @error('logo') is-invalid @enderror">
                 <small class="text-muted">Sube una imagen para reemplazar el logo actual. Formatos: JPG, PNG, WEBP o SVG. Máx. 2 MB.</small>
                 @error('logo')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>

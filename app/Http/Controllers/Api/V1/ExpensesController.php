@@ -49,7 +49,19 @@ class ExpensesController extends ApiController
                 ->ordered()->get()->map(fn ($c) => $this->categoryRow($c))->values(),
             'default_category_id' => in_array($group, ['proveedor', 'personal'], true) ? ExpenseCategory::defaultFor($companyId, $group)->id : null,
             'sessions'    => $sources['sessions']->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name ?? 'Caja', 'expected' => round($s->expectedBalance(), 2)])->values(),
-            'accounts'    => $sources['accounts']->map(fn ($a) => ['id' => $a->id, 'name' => $a->name, 'balance' => round((float) $a->saldo, 2)])->values(),
+            // balance: en la moneda de la cuenta (lo que se escribe al pagar desde ella); balance_base: en la base.
+            'accounts'    => $sources['accounts']->map(function ($a) use ($companyId) {
+                $rate = $a->currency ? \App\Models\ExchangeRate::forDay($companyId, $a->currency) : null;
+                return [
+                    'id' => $a->id, 'name' => $a->name,
+                    'balance'      => $a->shownBalance(),
+                    'balance_base' => round((float) $a->saldo, 2),
+                    'currency'     => $a->currency,
+                    'symbol'       => $a->symbol(),
+                    // Cuánto vale 1 unidad en la base, con el cambio de hoy (null = falta cargarlo).
+                    'to_base'      => $rate ? $rate->toBase(1.0) : null,
+                ];
+            })->values(),
             'can_use_accounts' => $sources['canUseAccounts'],
             'suppliers'   => $forExpense ? Supplier::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(['id', 'name'])->map(fn ($s) => ['id' => $s->id, 'name' => $s->name])->values() : [],
             'people'      => $forExpense ? Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name'])->map(fn ($p) => ['id' => $p->id, 'name' => $p->full_name])->values() : [],

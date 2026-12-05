@@ -139,7 +139,7 @@
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Comprobante (imagen)</label>
-                            <input type="file" name="proof" accept="image/*" class="form-control no-uppercase">
+                            <input type="file" name="proof" accept="image/*" class="form-control no-uppercase" data-camera>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Notas</label>
@@ -202,9 +202,18 @@
                                                 @csrf
                                                 <button class="btn btn-sm btn-outline-danger" title="Rechazar"><i class="bi bi-x-lg"></i></button>
                                             </form>
-                                        @else
-                                            <span class="text-muted small">—</span>
                                         @endif
+                                        {{-- Eliminar: el aviso dice qué pasará; si es grave (quedaría vencida o en gracia) no se permite. --}}
+                                        @php $impact = $impacts[$p->id]; @endphp
+                                        <button type="button" class="btn btn-sm {{ $impact['allowed'] ? 'btn-outline-secondary' : 'btn-outline-secondary opacity-50' }}"
+                                                title="{{ $impact['allowed'] ? 'Eliminar' : 'No se puede eliminar' }}"
+                                                data-bs-toggle="modal" data-bs-target="#delete-payment"
+                                                data-action="{{ route('subscription-payments.destroy', $p) }}"
+                                                data-summary="{{ optional($p->paid_at)->format('d/m/Y') }} · {{ number_format($p->amount, 2) }} {{ $p->currency }} · {{ config('saas.payment_methods')[$p->method] ?? $p->method }} · {{ ['pending'=>'Pendiente','confirmed'=>'Confirmado','rejected'=>'Rechazado'][$p->status] ?? $p->status }}"
+                                                data-level="{{ $impact['level'] }}" data-title="{{ $impact['title'] }}" data-text="{{ $impact['text'] }}"
+                                                data-allowed="{{ $impact['allowed'] ? '1' : '0' }}">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
                                     </td>
                                 </tr>
                             @empty
@@ -217,4 +226,46 @@
         </div>
     @endif
 </div>
+
+{{-- Aviso antes de eliminar un pago --}}
+<div class="modal fade" id="delete-payment" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content border-0 shadow" method="POST" id="delete-payment-form">
+            @csrf
+            @method('DELETE')
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold"><i class="bi bi-trash text-danger"></i> Eliminar pago</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+                <div class="small text-muted mb-2" id="dp-summary"></div>
+                <div class="alert mb-0" id="dp-alert">
+                    <div class="fw-bold mb-1" id="dp-title"></div>
+                    <div class="small" id="dp-text"></div>
+                </div>
+                <div class="small text-muted mt-2" id="dp-final">Esta acción no se puede deshacer.</div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light border" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-danger" id="dp-submit"><i class="bi bi-trash"></i> Eliminar pago</button>
+            </div>
+        </form>
+    </div>
+</div>
+@push('scripts')
+<script>
+document.getElementById('delete-payment')?.addEventListener('show.bs.modal', function (e) {
+    var b = e.relatedTarget, allowed = b.dataset.allowed === '1';
+    var icons = { info: 'bi-info-circle', warning: 'bi-exclamation-triangle', danger: 'bi-shield-x' };
+    document.getElementById('delete-payment-form').action = b.dataset.action;
+    document.getElementById('dp-summary').textContent = b.dataset.summary;
+    document.getElementById('dp-alert').className = 'alert mb-0 alert-' + b.dataset.level;
+    document.getElementById('dp-title').innerHTML = '<i class="bi ' + (icons[b.dataset.level] || 'bi-info-circle') + '"></i> ';
+    document.getElementById('dp-title').append(b.dataset.title);
+    document.getElementById('dp-text').textContent = b.dataset.text;
+    document.getElementById('dp-submit').classList.toggle('d-none', !allowed);
+    document.getElementById('dp-final').classList.toggle('d-none', !allowed);
+});
+</script>
+@endpush
 @endsection

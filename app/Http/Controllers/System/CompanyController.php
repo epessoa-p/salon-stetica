@@ -87,8 +87,58 @@ class CompanyController extends Controller
 
     public function show(Company $company)
     {
-        $users = $company->users()->paginate(10);
-        return view('system.companies.show', compact('company', 'users'));
+        $users = $company->users()->orderBy('users.id')->get();
+        $roles = \App\Models\Role::whereIn('id', $users->pluck('pivot.role_id')->filter())->pluck('name', 'id');
+        $adminRole = \App\Models\Role::where('slug', 'admin')->value('id');
+        // El administrador principal: el primero con rol de administrador (el que se creó con la empresa).
+        $admin = $users->first(fn ($u) => (int) $u->pivot->role_id === (int) $adminRole) ?? $users->first();
+        $count = fn (string $table) => DB::table($table)->where('company_id', $company->id)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->count();
+
+        return view('system.companies.show', [
+            'company'      => $company,
+            'users'        => $users,
+            'roles'        => $roles,
+            'admin'        => $admin,
+            'setting'      => CompanySetting::firstOrNew(['company_id' => $company->id]),
+            'subscription' => $company->currentSubscription()?->load('plan'),
+            'branches'     => \App\Models\Branch::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $company->id)
+                ->with('warehouse')->withCount(['cajas', 'personals'])->orderBy('id')->get(),
+            'stats'        => [
+                'clients'  => $count('clients'),
+                'services' => $count('services'),
+                'products' => $count('products'),
+                'personal' => $count('personals'),
+                'sales'    => DB::table('sales')->where('company_id', $company->id)->whereNull('deleted_at')->where('status', 'completada')->count(),
+                'lastSale' => DB::table('sales')->where('company_id', $company->id)->whereNull('deleted_at')->max('sale_date'),
+            ],
+        ]);
+    }
+
+    /**
+     * Nueva contraseña para un usuario del salón: la actual deja de funcionar y la
+     * nueva se muestra una vez, lista para copiar (la anterior no se puede ver).
+     */
+    public function resetPassword(Company $company, \App\Models\User $user)
+    {
+        abort_unless($company->users()->whereKey($user->id)->exists() && !$user->is_super_admin, 404);
+
+        $password = app(CompanyProvisioner::class)->password();
+        $user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($password)])->save();
+        // Cierra sus sesiones en la app: con la contraseña nueva entra de nuevo.
+        if (method_exists($user, 'tokens')) {
+            $user->tokens()->delete();
+        }
+
+        return redirect()->route('companies.show', $company)->with('credentials', [
+            'company'   => $company->name,
+            'username'  => $user->name,
+            'email'     => $user->email,
+            'password'  => $password,
+            'generated' => true,
+            'reset'     => true,
+            'user_id'   => $user->id,
+        ]);
     }
 
     public function edit(Company $company)

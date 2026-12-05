@@ -62,7 +62,11 @@ class CheckoutService
             'client_name'     => ['nullable', 'string', 'max:255'],
             'personal_id'     => ['nullable', 'integer'],
             'branch_id'       => ['nullable', 'exists:branches,id'],
-            'cash_session_id' => ['nullable', 'exists:cash_sessions,id'],
+            'cash_session_id' => ['nullable', 'exists:cash_sessions,id', function ($attribute, $value, $fail) use ($companyId) {
+                if ($value && !app(BranchResolver::class)->canUseCash($companyId, (int) $value)) {
+                    $fail('Esa caja es de otra sucursal: cobra en una caja de tu sucursal.');
+                }
+            }],
             // Pago único (payment_method) o varios pagos, cada uno en la moneda de su forma.
             'payment_method'  => [$forStore ? 'required_without:payments' : 'nullable', 'nullable', 'string', 'max:50', Rule::in(array_keys(PaymentMethod::optionsWithCurrency($companyId)))],
             'payments'        => ['nullable', 'array', 'max:8'],

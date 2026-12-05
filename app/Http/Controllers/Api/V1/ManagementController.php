@@ -78,6 +78,8 @@ class ManagementController extends ApiController
                 'today'        => round((float) (clone $todaySales)->sum('total') - $returnsToday, 2),
                 'today_count'  => (clone $todaySales)->count(),
                 'tips_today'   => round((float) (clone $todaySales)->sum('tip'), 2),
+                // Multimoneda: lo cobrado hoy en cada moneda.
+                'by_currency'  => app(\App\Services\CollectedByCurrency::class)->rows($company->id, $today, $today, $branchId),
                 'month'        => round((float) $onBranch(Sale::where('company_id', $company->id)->where('status', 'completada')->where('sale_date', '>=', $monthStart))->sum('total')
                     - (float) $returns()->where('return_date', '>=', $monthStart)->sum('total'), 2),
                 'by_method'    => (clone $todaySales)->selectRaw('payment_method, SUM(total) AS amount, COUNT(*) AS n')->groupBy('payment_method')->get()

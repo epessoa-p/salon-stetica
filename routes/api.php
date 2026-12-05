@@ -71,6 +71,7 @@ Route::prefix('v1')->name('api.')->group(function () {
             // Cobro (punto de venta) y mis ventas
             Route::get('pos/options', [SalesController::class, 'options'])->name('pos.options');
             Route::get('pos/clients', [SalesController::class, 'clients'])->name('pos.clients');
+            Route::get('pos/stock', [SalesController::class, 'stock'])->name('pos.stock');
             Route::post('pos/quote', [SalesController::class, 'quote'])->name('pos.quote');
             Route::get('sales', [SalesController::class, 'index'])->name('sales');
             Route::post('sales', [SalesController::class, 'store'])->name('sales.store');

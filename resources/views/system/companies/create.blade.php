@@ -44,7 +44,7 @@
 
             <div class="form-group mb-3">
                 <label for="logo" class="form-label">Logo de la empresa</label>
-                <input type="file" id="logo" name="logo" accept="image/*" class="form-control no-uppercase @error('logo') is-invalid @enderror">
+                <input type="file" id="logo" name="logo" accept="image/*" data-camera class="form-control no-uppercase @error('logo') is-invalid @enderror">
                 <small class="text-muted">Formatos: JPG, PNG, WEBP o SVG. Máx. 2 MB.</small>
                 @error('logo')<div class="invalid-feedback">{{ $message }}</div>@enderror
             </div>

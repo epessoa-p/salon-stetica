@@ -18,6 +18,8 @@ Route::middleware('check-role:super_admin')->prefix('admin/companies')->name('co
     Route::get('/{company}/edit', [CompanyController::class, 'edit'])->name('edit');
     Route::put('/{company}', [CompanyController::class, 'update'])->name('update');
     Route::delete('/{company}', [CompanyController::class, 'destroy'])->name('destroy');
+    // Nueva contraseña para un usuario del salón (la anterior no se puede ver: se guarda cifrada).
+    Route::post('/{company}/users/{user}/password', [CompanyController::class, 'resetPassword'])->name('reset-password');
 });
 
 // Roles
@@ -54,6 +56,7 @@ Route::prefix('admin/subscriptions')->name('subscriptions.')->group(function () 
 Route::post('admin/subscriptions/{company}/payments', [SubscriptionPaymentController::class, 'store'])->name('subscription-payments.store');
 Route::post('admin/subscription-payments/{payment}/confirm', [SubscriptionPaymentController::class, 'confirm'])->name('subscription-payments.confirm');
 Route::post('admin/subscription-payments/{payment}/reject', [SubscriptionPaymentController::class, 'reject'])->name('subscription-payments.reject');
+Route::delete('admin/subscription-payments/{payment}', [SubscriptionPaymentController::class, 'destroy'])->name('subscription-payments.destroy');
 
 // Catálogo de monedas (solo super admin): de aquí cada salón elige su moneda base y las que acepta.
 Route::middleware('check-role:super_admin')->prefix('admin/currencies')->name('currencies.')->group(function () {

@@ -28,8 +28,9 @@
                 <div class="d-flex gap-2 mt-2 flex-wrap">
                     <label class="btn btn-sm btn-outline-primary mb-0">
                         <i class="bi bi-upload"></i> <span data-pick-label>{{ $current ? 'Cambiar imagen' : 'Elegir imagen' }}</span>
-                        <input type="file" name="image" accept="image/jpeg,image/png,image/webp" hidden>
+                        <input type="file" name="image" accept="image/jpeg,image/png,image/webp" hidden data-camera data-camera-button="#{{ $uid }}-cam">
                     </label>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="{{ $uid }}-cam"><i class="bi bi-camera"></i> Tomar foto</button>
                     <button type="button" class="btn btn-sm btn-outline-danger" data-remove-img @if(!$current) hidden @endif><i class="bi bi-trash"></i> Quitar</button>
                 </div>
                 <input type="hidden" name="remove_image" value="0">

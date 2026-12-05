@@ -105,14 +105,52 @@ class FinancialAccount extends Model
             ->value('saldo'), 2);
     }
 
-    /** Agrega el saldo como columna `saldo`, para listados sin una consulta por cuenta. */
+    /**
+     * Saldo en la moneda de la cuenta: en una cuenta en otra moneda, la suma de
+     * lo que entró y salió en esa moneda (fx_amount); en la base, como balance().
+     */
+    public function balanceInCurrency(): float
+    {
+        if (!$this->currency) {
+            return $this->balance();
+        }
+
+        return round((float) $this->movements()->whereNull('voided_at')
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN COALESCE(fx_amount, 0) ELSE -COALESCE(fx_amount, 0) END), 0) as saldo")
+            ->value('saldo'), 2);
+    }
+
+    /** Agrega el saldo como columnas `saldo` (en la base) y `saldo_fx` (en su moneda), para listados sin una consulta por cuenta. */
     public function scopeWithBalance(Builder $query): Builder
     {
-        return $query->addSelect(['saldo' => AccountMovement::query()
-            ->withoutGlobalScopes()
-            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0)")
-            ->whereColumn('financial_account_id', 'financial_accounts.id')
-            ->whereNull('voided_at')]);
+        return $query->addSelect([
+            'saldo' => AccountMovement::query()
+                ->withoutGlobalScopes()
+                ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0)")
+                ->whereColumn('financial_account_id', 'financial_accounts.id')
+                ->whereNull('voided_at'),
+            'saldo_fx' => AccountMovement::query()
+                ->withoutGlobalScopes()
+                ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN COALESCE(fx_amount, 0) ELSE -COALESCE(fx_amount, 0) END), 0)")
+                ->whereColumn('financial_account_id', 'financial_accounts.id')
+                ->whereNull('voided_at'),
+        ]);
+    }
+
+    /** Saldo para mostrar: en su moneda (si es de otra) — usa la columna del listado si viene. */
+    public function shownBalance(): float
+    {
+        if ($this->currency) {
+            return isset($this->attributes['saldo_fx']) ? round((float) $this->attributes['saldo_fx'], 2) : $this->balanceInCurrency();
+        }
+
+        return isset($this->attributes['saldo']) ? round((float) $this->attributes['saldo'], 2) : $this->balance();
+    }
+
+    /** Símbolo de la moneda de la cuenta. */
+    public function symbol(): string
+    {
+        return CompanySetting::current((int) $this->company_id)->symbolFor($this->currency);
     }
 
     public function branch(): BelongsTo

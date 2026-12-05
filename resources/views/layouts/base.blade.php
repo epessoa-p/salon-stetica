@@ -301,6 +301,8 @@
         })();
     </script>
 
+    {{-- «Tomar foto» en todo campo de imagen con data-camera. --}}
+    <script src="{{ asset('js/camera.js') }}?v={{ @filemtime(public_path('js/camera.js')) }}"></script>
     @stack('scripts')
 </body>
 </html>

@@ -79,6 +79,8 @@ class DashboardController extends Controller
             $data['ventasHoyTotal'] = (float) (clone $ventasHoy)->sum('total')
                 - (float) $returns()->whereDate('return_date', $today)->sum('total');
             $data['ventasHoyCount'] = (clone $ventasHoy)->count();
+            // Multimoneda: lo cobrado hoy en cada moneda.
+            $data['cobradoHoy'] = app(\App\Services\CollectedByCurrency::class)->rows($company->id, $today, $today, $branchId);
             $data['ventasMesTotal'] = (float) $onBranch(Sale::where('status', 'completada')
                 ->where('sale_date', '>=', $monthStart))->sum('total')
                 - (float) $returns()->where('return_date', '>=', $monthStart)->sum('total');

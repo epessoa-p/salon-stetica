@@ -107,7 +107,12 @@ class AccountService
             $account = null;
             if ($accountId) {
                 $account = $this->lockedAccount($companyId, $accountId);
-                $this->assertCovers($account, $amount);
+                // Un gasto escrito en la moneda de la cuenta (cuenta en otra moneda): se pasa a la base.
+                if ($account->currency && !empty($data['amount_in_account_currency'])) {
+                    [$amount, $fx] = $this->inAccountCurrency($account, $amount);
+                    $data = $fx + $data;
+                }
+                $this->assertCovers($account, $amount, ($data['fx_currency'] ?? null) === $account->currency ? ($data['fx_amount'] ?? null) : null);
             }
 
             $movement = $this->cashMovement($companyId, $session?->id, $account?->id, 'egreso', $amount, $data + ['number' => $this->nextExpenseNumber($companyId)]);
@@ -143,9 +148,35 @@ class AccountService
     {
         return DB::transaction(function () use ($account, $amount, $data, $type) {
             $locked = $this->lockedAccount((int) $account->company_id, $account->id);
+            // El monto viene en la moneda de la cuenta.
+            [$base, $fx] = $this->inAccountCurrency($locked, $amount);
 
-            return $this->entry($locked, $type, 'in', round($amount, 2), $data + ['concept' => 'Ingreso']);
+            return $this->entry($locked, $type, 'in', $base, $fx + $data + ['concept' => 'Ingreso']);
         });
+    }
+
+    /**
+     * Un monto escrito en la moneda de la cuenta → [en la base, columnas fx].
+     * En una cuenta de la base no hay nada que convertir.
+     *
+     * @throws DomainException si falta el tipo de cambio de hoy
+     */
+    public function inAccountCurrency(FinancialAccount $account, float $amount): array
+    {
+        $amount = round($amount, 2);
+        if (!$account->currency) {
+            return [$amount, []];
+        }
+        $rate = $this->todayRate((int) $account->company_id, $account->currency);
+
+        return [$rate->toBase($amount), ['fx_currency' => $account->currency, 'fx_rate' => $rate->rate, 'fx_amount' => $amount]];
+    }
+
+    /** @throws DomainException */
+    protected function todayRate(int $companyId, string $currency): \App\Models\ExchangeRate
+    {
+        return \App\Models\ExchangeRate::forDay($companyId, $currency)
+            ?? throw new DomainException('Falta el tipo de cambio de hoy de ' . $currency . ': cárgalo en Tipos de cambio.');
     }
 
     /** Dinero que sale sin ser un gasto del negocio. @throws DomainException */
@@ -153,10 +184,10 @@ class AccountService
     {
         return DB::transaction(function () use ($account, $amount, $data) {
             $locked = $this->lockedAccount((int) $account->company_id, $account->id);
-            $amount = round($amount, 2);
-            $this->assertCovers($locked, $amount);
+            [$base, $fx] = $this->inAccountCurrency($locked, $amount);
+            $this->assertCovers($locked, $base, $fx['fx_amount'] ?? null);
 
-            return $this->entry($locked, 'manual', 'out', $amount, $data + ['concept' => 'Egreso']);
+            return $this->entry($locked, 'manual', 'out', $base, $fx + $data + ['concept' => 'Egreso']);
         });
     }
 
@@ -172,10 +203,12 @@ class AccountService
         [$sessionId, $accountId] = $this->sourceFromRequest($request, $companyId, false);
         $data = ['concept' => $concept, 'movement_date' => $date, 'reference' => $reference];
 
+        // El monto es lo que entra a esta cuenta, en su moneda.
+        $other = $request->filled('other_amount') ? (float) $request->input('other_amount') : null;
         if ($sessionId) {
-            $this->transfer($companyId, ['caja', $sessionId], ['cuenta', $account->id], $amount, $data);
+            $this->transfer($companyId, ['caja', $sessionId], ['cuenta', $account->id], $amount, $data, 'to');
         } elseif ($accountId) {
-            $this->transfer($companyId, ['cuenta', $accountId], ['cuenta', $account->id], $amount, $data);
+            $this->transfer($companyId, ['cuenta', $accountId], ['cuenta', $account->id], $amount, $data, 'to', $other);
         } else {
             $this->contribute($account, $amount, $data);
         }
@@ -186,7 +219,12 @@ class AccountService
      *
      * @throws DomainException
      */
-    public function transfer(int $companyId, array $from, array $to, float $amount, array $data = []): void
+    /**
+     * $amountIn: en qué lado está escrito $amount ('from' sale, 'to' entra), en la moneda
+     * de ese lado. $otherAmount: lo del otro lado si las monedas difieren (sin él, con el
+     * cambio de hoy). La caja usa el cajón de la moneda de la cuenta.
+     */
+    public function transfer(int $companyId, array $from, array $to, float $amount, array $data = [], string $amountIn = 'from', ?float $otherAmount = null): void
     {
         [$fromType, $fromId] = $from;
         [$toType, $toId] = $to;
@@ -199,7 +237,7 @@ class AccountService
             throw new DomainException('Un traspaso debe incluir al menos una cuenta.');
         }
 
-        DB::transaction(function () use ($companyId, $fromType, $fromId, $toType, $toId, $amount, $data) {
+        DB::transaction(function () use ($companyId, $fromType, $fromId, $toType, $toId, $amount, $data, $amountIn, $otherAmount) {
             // Siempre en el mismo orden, para que dos traspasos cruzados no se bloqueen.
             $ids = collect([$fromType === 'cuenta' ? $fromId : null, $toType === 'cuenta' ? $toId : null])->filter()->map(fn ($i) => (int) $i)->sort();
             $locked = [];
@@ -210,9 +248,21 @@ class AccountService
             $source = $fromType === 'cuenta' ? $locked[(int) $fromId] : $this->openSession($companyId, (int) $fromId);
             $target = $toType === 'cuenta' ? $locked[(int) $toId] : $this->openSession($companyId, (int) $toId);
 
+            // Monedas de cada lado: la de la cuenta; la caja, la de la cuenta del otro lado.
+            $fromCur = $source instanceof FinancialAccount ? ($source->currency ?: null) : ($target instanceof FinancialAccount ? ($target->currency ?: null) : null);
+            $toCur = $target instanceof FinancialAccount ? ($target->currency ?: null) : $fromCur;
+            [$base, $fromAmount, $toAmount, $fromRate, $toRate] = $this->transferAmounts($companyId, $fromCur, $toCur, $amount, $amountIn, $otherAmount);
+            $fromFx = $fromCur ? ['fx_currency' => $fromCur, 'fx_rate' => $fromRate, 'fx_amount' => $fromAmount] : [];
+            $toFx = $toCur ? ['fx_currency' => $toCur, 'fx_rate' => $toRate, 'fx_amount' => $toAmount] : [];
+
             if ($source instanceof FinancialAccount) {
-                $this->assertCovers($source, $amount);
-            } elseif ($source->expectedBalance() + 0.001 < $amount) {
+                $this->assertCovers($source, $base, $fromCur ? $fromAmount : null);
+            } elseif ($fromCur) {
+                $have = $source->foreignCash()[$fromCur]['expected'] ?? 0.0;
+                if ($have + 0.001 < $fromAmount) {
+                    throw new DomainException('La caja solo tiene ' . number_format($have, 2) . ' ' . $fromCur . ' en efectivo.');
+                }
+            } elseif ($source->expectedBalance() + 0.001 < $base) {
                 throw new DomainException('La caja solo tiene ' . number_format($source->expectedBalance(), 2) . ' disponibles.');
             }
 
@@ -221,19 +271,66 @@ class AccountService
 
             $cashMovementId = null;
             if ($source instanceof CashSession) {
-                $cashMovementId = $this->cashMovement($companyId, $source->id, $target->id, 'egreso', $amount, $data)->id;
+                $cashMovementId = $this->cashMovement($companyId, $source->id, $target->id, 'egreso', $base, ['payment_method' => $this->cashMethod($companyId, $fromCur)] + $fromFx + $data)->id;
             } elseif ($target instanceof CashSession) {
-                $cashMovementId = $this->cashMovement($companyId, $target->id, $source->id, 'ingreso', $amount, $data)->id;
+                $cashMovementId = $this->cashMovement($companyId, $target->id, $source->id, 'ingreso', $base, ['payment_method' => $this->cashMethod($companyId, $toCur)] + $toFx + $data)->id;
             }
 
-            $out = $source instanceof FinancialAccount ? $this->entry($source, 'traspaso_salida', 'out', $amount, $data, $cashMovementId) : null;
-            $in = $target instanceof FinancialAccount ? $this->entry($target, 'traspaso_entrada', 'in', $amount, $data, $cashMovementId) : null;
+            $out = $source instanceof FinancialAccount ? $this->entry($source, 'traspaso_salida', 'out', $base, $fromFx + $data, $cashMovementId) : null;
+            $in = $target instanceof FinancialAccount ? $this->entry($target, 'traspaso_entrada', 'in', $base, $toFx + $data, $cashMovementId) : null;
 
             if ($out && $in) {
                 $out->update(['counterpart_movement_id' => $in->id]);
                 $in->update(['counterpart_movement_id' => $out->id]);
             }
         });
+    }
+
+    /**
+     * Montos de un traspaso: [base, sale (moneda origen), entra (moneda destino), cambio
+     * origen, cambio destino]. Entre monedas distintas la base es la misma en los dos
+     * lados: no hay ganancia ni pérdida cambiaria, cada cuenta muestra lo suyo.
+     *
+     * @throws DomainException
+     */
+    public function transferAmounts(int $companyId, ?string $fromCur, ?string $toCur, float $amount, string $amountIn = 'from', ?float $otherAmount = null): array
+    {
+        $amount = round($amount, 2);
+        $anchorCur = $amountIn === 'to' ? $toCur : $fromCur;
+        $otherCur = $amountIn === 'to' ? $fromCur : $toCur;
+
+        $anchorRate = $anchorCur ? $this->todayRate($companyId, $anchorCur) : null;
+        $base = $anchorRate ? $anchorRate->toBase($amount) : $amount;
+
+        if ($anchorCur === $otherCur) {
+            $other = $amount;
+            $otherRate = $anchorRate;
+        } else {
+            $otherRate = $otherCur ? $this->todayRate($companyId, $otherCur) : null;
+            $other = $otherAmount !== null && $otherAmount > 0 ? round($otherAmount, 2) : ($otherRate ? $otherRate->fromBase($base) : $base);
+            // Si el otro lado es la moneda base, lo que se indicó ahí ES el valor en la base.
+            if (!$otherCur) {
+                $base = $other;
+            }
+        }
+
+        // El cambio efectivo de cada lado (lo que vale 1 unidad en la base en este traspaso).
+        $rateOf = fn (?string $cur, float $value) => $cur && $value > 0 ? round($base / $value, 8) : null;
+        [$fromAmount, $toAmount] = $amountIn === 'to' ? [$other, $amount] : [$amount, $other];
+
+        return [$base, $fromAmount, $toAmount, $rateOf($fromCur, $fromAmount), $rateOf($toCur, $toAmount)];
+    }
+
+    /** Forma de efectivo de una moneda (la base: «efectivo»). @throws DomainException */
+    protected function cashMethod(int $companyId, ?string $currency): string
+    {
+        if (!$currency) {
+            return 'efectivo';
+        }
+
+        return \App\Models\PaymentMethod::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)
+            ->where('affects_cash', true)->where('currency', $currency)->orderBy('sort_order')->value('code')
+            ?? throw new DomainException('No hay una forma de efectivo en ' . $currency . ': créala en Formas de pago para mover ' . $currency . ' con la caja.');
     }
 
     /**
@@ -377,12 +474,26 @@ class AccountService
     }
 
     /** @throws DomainException */
-    protected function assertCovers(FinancialAccount $account, float $amount): void
+    protected function assertCovers(FinancialAccount $account, float $amount, ?float $fxAmount = null): void
     {
-        $balance = $account->balance();
-        if ($balance + 0.001 < $amount) {
-            throw new DomainException("Saldo insuficiente en «{$account->name}»: tiene " . number_format($balance, 2) . ' y el pago es de ' . number_format($amount, 2) . '.');
+        // Una cuenta en otra moneda se compara en su moneda.
+        if ($account->currency) {
+            $fxAmount ??= $this->inBaseToAccount($account, $amount);
+            $balance = $account->balanceInCurrency();
+            $amount = $fxAmount;
+        } else {
+            $balance = $account->balance();
         }
+        if ($balance + 0.001 < $amount) {
+            $sym = $account->symbol();
+            throw new DomainException("Saldo insuficiente en «{$account->name}»: tiene {$sym} " . number_format($balance, 2) . " y el pago es de {$sym} " . number_format($amount, 2) . '.');
+        }
+    }
+
+    /** Un monto en la base, en la moneda de la cuenta (con el cambio de hoy). */
+    protected function inBaseToAccount(FinancialAccount $account, float $base): float
+    {
+        return $this->todayRate((int) $account->company_id, $account->currency)->fromBase($base);
     }
 
     protected function label(CashSession|FinancialAccount $place): string
@@ -419,6 +530,13 @@ class AccountService
 
     protected function entry(FinancialAccount $account, string $type, string $direction, float $amount, array $data, ?int $cashMovementId = null): AccountMovement
     {
+        // Cuenta en otra moneda: si quien llama no dio el monto en esa moneda, sale del cambio de hoy.
+        if ($account->currency && (($data['fx_currency'] ?? null) !== $account->currency || !isset($data['fx_amount']))) {
+            $rate = $this->todayRate((int) $account->company_id, $account->currency);
+            $data = ['fx_currency' => $account->currency, 'fx_rate' => $rate->rate, 'fx_amount' => $rate->fromBase($amount)] + $data;
+            $data['fx_currency'] = $account->currency;
+        }
+
         return AccountMovement::create([
             'company_id'           => $account->company_id,
             'financial_account_id' => $account->id,

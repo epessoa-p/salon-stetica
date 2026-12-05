@@ -18,6 +18,7 @@ Route::prefix('admin/sales')->name('sales.')->middleware('check-permission:sales
         Route::post('/clients', [PosController::class, 'storeClient'])->name('.clients.store');
         Route::get('/clients/{client}', [PosController::class, 'client'])->name('.client');
         Route::post('/quote', [PosController::class, 'quote'])->name('.quote');
+        Route::get('/stock', [PosController::class, 'stock'])->name('.stock');
     });
 
     Route::post('/', [SaleController::class, 'store'])->name('store')->middleware('check-permission:sales.create');

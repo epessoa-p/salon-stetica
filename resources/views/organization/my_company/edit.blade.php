@@ -97,7 +97,7 @@
                                     JPG, PNG, WEBP o SVG. Máx. 2 MB.
                                 </div>
                             </div>
-                            <input type="file" id="logo" name="logo" accept="image/*"
+                            <input type="file" id="logo" name="logo" accept="image/*" data-camera
                                    class="form-control no-uppercase @error('logo') is-invalid @enderror">
                             @error('logo')<div class="invalid-feedback">{{ $message }}</div>@enderror
                             @if($company->logo)

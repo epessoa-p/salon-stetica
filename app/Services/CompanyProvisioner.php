@@ -219,7 +219,8 @@ class CompanyProvisioner
     }
 
     /** Contraseña legible de 10 caracteres (sin 0/O ni 1/l para dictarla sin errores). */
-    protected function password(): string
+    /** Contraseña legible: sin caracteres que se confundan (0/O, 1/l/I). */
+    public function password(): string
     {
         $chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
         $out = '';

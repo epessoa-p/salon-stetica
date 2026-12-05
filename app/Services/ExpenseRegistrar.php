@@ -75,6 +75,8 @@ class ExpenseRegistrar
             'personal_id'    => $category->payee === 'personal' ? ($data['personal_id'] ?? null) : null,
             'branch_id'      => $this->branches->resolve($companyId, $data['branch_id'] ?? null, $sessionId, null, auth()->id()),
             'payment_method' => $this->method($companyId, $sessionId),
+            // Desde una cuenta en otra moneda, el importe se escribe en esa moneda.
+            'amount_in_account_currency' => true,
         ]);
     }
 

@@ -72,6 +72,22 @@
         </div>
     </div>
 
+    @if(\App\Services\CollectedByCurrency::isMixed($finance['by_currency'] ?? []))
+        {{-- Multimoneda: cuánto entró en cada moneda --}}
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <div class="fw-bold mb-2"><i class="bi bi-currency-exchange"></i> Cobrado por moneda</div>
+                @foreach($finance['by_currency'] as $c)
+                    <div class="d-flex justify-content-between py-1 {{ !$loop->last ? 'border-bottom' : '' }}">
+                        <span>{{ $c['currency'] ?? $setting->currency }} <span class="small text-muted">· {{ $c['count'] }} cobro(s)</span></span>
+                        <span><strong>{{ $c['symbol'] }} {{ number_format($c['amount'], 2) }}</strong>@if($c['currency'])<span class="small text-muted"> = {{ $money($c['base']) }}</span>@endif</span>
+                    </div>
+                @endforeach
+                <div class="small text-muted mt-1">Ventas y abonos de cuentas por cobrar del período. El equivalente usa el cambio de cada cobro.</div>
+            </div>
+        </div>
+    @endif
+
     @if($finance['sales_without_cash']['count'] > 0)
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle"></i>
             {{ $finance['sales_without_cash']['count'] }} venta(s) por {{ $money($finance['sales_without_cash']['amount']) }} se registraron sin caja abierta: no pasaron por caja y no están en estos ingresos.

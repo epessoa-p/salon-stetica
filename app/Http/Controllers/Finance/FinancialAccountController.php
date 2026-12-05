@@ -99,7 +99,10 @@ class FinancialAccountController extends Controller
             $running = (float) $financialAccount->movements()->whereNull('voided_at')
                 ->where(fn ($q) => $q->where('movement_date', '<', $first->movement_date)
                     ->orWhere(fn ($s) => $s->whereDate('movement_date', $first->movement_date)->where('id', '<=', $first->id)))
-                ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as saldo")->value('saldo');
+                // En una cuenta en otra moneda, el saldo va en esa moneda.
+                ->selectRaw($financialAccount->currency
+                    ? "COALESCE(SUM(CASE WHEN direction = 'in' THEN COALESCE(fx_amount, 0) ELSE -COALESCE(fx_amount, 0) END), 0) as saldo"
+                    : "COALESCE(SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END), 0) as saldo")->value('saldo');
         }
 
         $companyId = (int) $financialAccount->company_id;
@@ -108,6 +111,10 @@ class FinancialAccountController extends Controller
         return view('finance.accounts.show', [
             'account'   => $financialAccount,
             'balance'   => $financialAccount->balance(),
+            // Multimoneda: el saldo en la moneda de la cuenta y los cambios de hoy para los traspasos.
+            'balanceFx' => $financialAccount->balanceInCurrency(),
+            'rates'     => collect(\App\Models\CompanySetting::current($companyId)->extraCurrencies())
+                ->mapWithKeys(fn ($c) => [$c => ($r = \App\Models\ExchangeRate::forDay($companyId, $c)) ? ['quoted_as' => $r->quoted_as, 'quoted_value' => (float) $r->quoted_value] : null])->all(),
             'movements' => $movements,
             'running'   => $running,
             'filters'   => compact('from', 'to'),
@@ -182,9 +189,10 @@ class FinancialAccountController extends Controller
         [$type, $id] = explode(':', $request->input('destination'));
 
         try {
+            // El monto es lo que sale de esta cuenta, en su moneda; other_amount, lo que entra si la moneda cambia.
             $this->accounts->transfer((int) $financialAccount->company_id, ['cuenta', $financialAccount->id], [$type, (int) $id], (float) $data['amount'], array_filter([
                 'concept' => $data['concept'], 'movement_date' => $data['movement_date'],
-            ]));
+            ]), 'from', $request->filled('other_amount') ? (float) $request->input('other_amount') : null);
         } catch (DomainException $e) {
             return back()->withInput()->withErrors(['error' => $e->getMessage()]);
         }
@@ -212,6 +220,7 @@ class FinancialAccountController extends Controller
     {
         return $request->validate([
             'amount'        => ['required', 'numeric', 'min:0.01'],
+            'other_amount'  => ['nullable', 'numeric', 'min:0.01'],
             'concept'       => ['nullable', 'string', 'max:255'],
             'movement_date' => ['required', 'date', 'before_or_equal:today'],
         ], [

@@ -43,6 +43,9 @@
                             <div class="kpi-value">{{ number_format($ventasHoyTotal, 2) }}</div>
                             <div class="kpi-label">Ventas de hoy</div>
                             <div class="kpi-trend text-muted"><i class="bi bi-receipt"></i> {{ $ventasHoyCount }} venta(s)</div>
+                            @if(\App\Services\CollectedByCurrency::isMixed($cobradoHoy ?? []))
+                                <div class="kpi-trend small" title="Cobrado hoy en cada moneda"><i class="bi bi-currency-exchange"></i> {{ \App\Services\CollectedByCurrency::label($cobradoHoy) }}</div>
+                            @endif
                         </div>
                         <div class="kpi-icon" style="background: #14b8a6;"><i class="bi bi-cash-coin"></i></div>
                     </div>

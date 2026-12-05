@@ -30,7 +30,9 @@
         principal: C.defaultPrincipal ? String(C.defaultPrincipal) : '',
         payment: null,
         cashSession: '',
+        cashTouched: false,     // la cajera eligió la caja (aunque sea «no registrar»)
         branch: '',
+        stockBranch: C.defaultBranch || null, // sucursal de las existencias que muestra el catálogo
         notes: '',
         globalDiscount: 0,
         showGlobal: false,
@@ -56,6 +58,8 @@
 
     const byKey = {};
     C.catalog.forEach((it) => { it.key = it.kind + ':' + it.id; byKey[it.key] = it; });
+    // Con imágenes en el catálogo, todas las tarjetas llevan foto (o un recuadro del color de su tipo).
+    const withImages = C.catalog.some((it) => it.image);
 
     // ------------------------------------------------------------------
     //  Utilidades
@@ -139,9 +143,13 @@
         $('pos-items').innerHTML = items.map((it) => {
             const inCart = qtyInCart(it.key);
             const soldOut = limited(it) && inCart >= it.stock;
-            return `<button type="button" class="pos-card kind-${it.kind}" data-key="${it.key}" ${soldOut ? 'disabled' : ''}
+            // Foto, o el icono de su tipo en grande. El icono queda debajo: si la foto no carga, se ve él.
+            // Sin ninguna foto en el catálogo, el recuadro es más bajo para no alargar las tarjetas.
+            const pic = `<span class="pos-card-img${withImages ? '' : ' compact'}"><i class="bi ${KIND_ICON[it.kind]} pos-card-bigicon" aria-hidden="true"></i>${it.image ? `<img src="${esc(it.image)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`;
+            return `<button type="button" class="pos-card kind-${it.kind} has-img" data-key="${it.key}" ${soldOut ? 'disabled' : ''}
                         title="${esc(it.name)}">
-                <span class="pos-card-icon"><i class="bi ${KIND_ICON[it.kind]}"></i>${KIND_LABEL[it.kind] && it.kind !== 'product' ? ' ' + KIND_LABEL[it.kind] : ''}</span>
+                ${pic}
+                ${KIND_LABEL[it.kind] && it.kind !== 'product' ? `<span class="pos-card-icon">${KIND_LABEL[it.kind]}</span>` : ''}
                 <span class="pos-card-name">${esc(it.name)}</span>
                 <span class="pos-card-meta">${cardMeta(it)}</span>
                 <span class="pos-card-price">${money(it.price)}${listPrice(it)}</span>
@@ -210,18 +218,39 @@
     // ------------------------------------------------------------------
     const specialistOptions = (selected) =>
         '<option value="">— Principal —</option>' +
-        C.specialists.map((s) => `<option value="${s.id}" ${String(selected) === String(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+        C.specialists.map((s) => `<option value="${s.id}" ${String(selected) === String(s.id) ? 'selected' : ''}>${esc(s.name)}${otherBranch(s) ? ' · de ' + esc(s.branch) : ''}</option>`).join('');
+
+    /** ¿Es de otra sucursal que la de la venta? (solo con varias sucursales) */
+    function otherBranch(s) {
+        if (!s || !s.branch_id || !C.multiBranch) return false;
+        const branch = saleBranch();
+        return !!branch && s.branch_id !== branch;
+    }
+
+    const specialist = (id) => C.specialists.find((s) => String(s.id) === String(id)) || null;
+
+    /** Etiqueta «de CENTRO» bajo el profesional principal. */
+    function renderPrincipalBranch() {
+        const box = $('pos-principal-branch');
+        if (!box) return;
+        const s = specialist(state.principal);
+        const show = otherBranch(s);
+        box.classList.toggle('d-none', !show);
+        box.innerHTML = show ? `<i class="bi bi-shop"></i> Es de <strong>${esc(s.branch)}</strong>: la venta queda en la sucursal de la caja` : '';
+    }
 
     function renderLines() {
         $('pos-lines').innerHTML = state.lines.map((l, i) => {
             // Membresía y paquete: uno por venta y sin profesional (no comisionan al venderse).
             const isMember = SINGLE.includes(l.kind);
             const maxed = limited(l) && l.qty >= l.stock;
+            const image = (byKey[l.key] || {}).image;
             return `<div class="pos-line" data-i="${i}">
                 <div>
-                    <div class="pos-line-name">${esc(l.name)}
+                    <div class="pos-line-name"><span class="pos-line-thumb kind-${l.kind}"><i class="bi ${KIND_ICON[l.kind] || 'bi-tag'}" aria-hidden="true"></i>${image ? `<img src="${esc(image)}" alt="" onerror="this.remove()">` : ''}</span>${esc(l.name)}
                         ${KIND_LABEL[l.kind] ? `<span class="pos-badge ${l.kind}">${KIND_LABEL[l.kind]}</span>` : ''}
                         <span class="pos-badge benefit d-none" data-benefit></span>
+                        ${(() => { const s = isMember ? null : specialist(l.personal_id || state.principal); return otherBranch(s) ? `<span class="pos-badge other-branch" title="Su sucursal es ${esc(s.branch)}; la venta queda en la de la caja">de ${esc(s.branch)}</span>` : ''; })()}
                     </div>
                     <div class="pos-line-meta">
                         ${isMember ? '' : `<select class="form-select" data-field="personal_id" title="Atendido por">${specialistOptions(l.personal_id)}</select>`}
@@ -297,7 +326,7 @@
         const field = e.target.dataset.field;
         if (!field) return;
         const l = state.lines[+e.target.closest('.pos-line').dataset.i];
-        if (field === 'personal_id') l.personal_id = e.target.value;
+        if (field === 'personal_id') { l.personal_id = e.target.value; renderLines(); }
         if (field === 'price') l.price = Math.max(0, num(e.target.value));
         if (field === 'discount') l.discount = Math.max(0, num(e.target.value));
         changed();
@@ -642,13 +671,65 @@
                 <a href="${C.routes.cashOpen}">Abrir caja</a></div>`;
             return;
         }
-        if (C.openSessions.length === 1 && state.cashSession === '') state.cashSession = String(C.openSessions[0].id);
+        // Propone la caja que abrió el mismo usuario, o una de su sucursal (vienen en ese orden).
+        if (state.cashSession === '' && !state.cashTouched) {
+            const first = C.openSessions[0];
+            if (C.openSessions.length === 1 || first.mine || (C.defaultBranch && first.branch_id === C.defaultBranch)) state.cashSession = String(first.id);
+        }
+
+        const option = (s) => `<option value="${s.id}" ${state.cashSession === String(s.id) ? 'selected' : ''}>${esc(s.name)}${s.mine ? ' (la tuya)' : ''}</option>`;
+        const branchesWithCash = [...new Set(C.openSessions.map((s) => s.branch || ''))];
+        // Con cajas de varias sucursales, agrupadas por sucursal.
+        const options = branchesWithCash.length > 1
+            ? branchesWithCash.map((b) => `<optgroup label="${esc(b || 'Sin sucursal')}">${C.openSessions.filter((s) => (s.branch || '') === b).map(option).join('')}</optgroup>`).join('')
+            : C.openSessions.map(option).join('');
+        const chosen = currentSession();
 
         box.innerHTML = `<label class="pos-block-title" for="pos-session"><i class="bi bi-safe"></i> Caja</label>
             <select id="pos-session" class="form-select form-select-sm">
                 ${C.requireCash ? '' : '<option value="">No registrar en caja</option>'}
-                ${C.openSessions.map((s) => `<option value="${s.id}" ${state.cashSession === String(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-            </select>`;
+                ${options}
+            </select>
+            ${chosen && chosen.branch && C.multiBranch
+                ? (C.userBranch && chosen.branch_id !== C.userBranch.id
+                    // Cobra en una caja de otra sucursal: se puede (cubre a otra), pero que lo sepa.
+                    ? `<div class="small mt-1 pos-cash-warn" id="pos-cash-branch"><i class="bi bi-exclamation-triangle"></i> Tu sucursal es <strong>${esc(C.userBranch.name)}</strong> y estás cobrando en la caja de <strong>${esc(chosen.branch)}</strong>: la venta quedará en ${esc(chosen.branch)}.</div>`
+                    : `<div class="small text-muted mt-1" id="pos-cash-branch"><i class="bi bi-shop"></i> Sucursal <strong>${esc(chosen.branch)}</strong>: la de la caja</div>`)
+                : ''}`;
+        syncBranch();
+    }
+
+    function currentSession() {
+        return C.openSessions.find((s) => String(s.id) === state.cashSession) || null;
+    }
+
+    /** Sucursal en la que queda la venta: la de la caja; sin caja, la elegida. */
+    function saleBranch() {
+        const s = currentSession();
+        if (s && s.branch_id) return s.branch_id;
+        return parseInt(state.branch, 10) || C.defaultBranch || null;
+    }
+
+    /**
+     * Con caja, la sucursal no se elige (es la de la caja). Si la sucursal de la
+     * venta cambia, trae las existencias de su almacén.
+     */
+    function syncBranch() {
+        const s = currentSession();
+        $('pos-branch-box')?.classList.toggle('d-none', !!(s && s.branch_id));
+        const branch = saleBranch();
+        if (!C.routes.stock || !branch || branch === state.stockBranch) return;
+        state.stockBranch = branch;
+        api(C.routes.stock + '?branch=' + branch).then((data) => {
+            if (state.stockBranch !== branch) return;
+            (data.items || []).forEach((row) => {
+                if (byKey[row.key]) byKey[row.key].stock = row.stock;
+                state.lines.filter((l) => l.key === row.key).forEach((l) => { l.stock = row.stock; });
+            });
+            renderCatalog();
+            renderLines();
+            changed();
+        }).catch(() => {});
     }
 
     // ------------------------------------------------------------------
@@ -691,7 +772,8 @@
             payments: C.multi ? state.payments.map((p) => ({ method: p.method, amount: p.amount === '' ? null : num(p.amount) })) : null,
             change_method: C.multi ? (state.changeMethod || null) : null,
             cash_session_id: state.cashSession || null,
-            branch_id: state.branch || null,
+            // Con caja manda la de la caja (también en el servidor).
+            branch_id: currentSession() && currentSession().branch_id ? null : (state.branch || null),
             global_discount: state.globalDiscount,
             redeem_points: state.redeem || 0,
             coupon_code: state.coupon || null,
@@ -887,7 +969,7 @@
         }
 
         // Profesional principal, propina, descuento global, puntos
-        $('pos-principal').addEventListener('change', (e) => { state.principal = e.target.value; changed(); });
+        $('pos-principal').addEventListener('change', (e) => { state.principal = e.target.value; renderLines(); renderPrincipalBranch(); changed(); });
         $('pos-tip').addEventListener('input', (e) => { state.tip = Math.max(0, num(e.target.value)); changed(); });
         $('pos-totals').addEventListener('click', (e) => {
             if (!e.target.closest('[data-act="global"]')) return;
@@ -1015,11 +1097,11 @@
 
         // Caja y más opciones
         $('pos-cash-session').addEventListener('change', (e) => {
-            if (e.target.id === 'pos-session') { state.cashSession = e.target.value; renderCheckout(); }
+            if (e.target.id === 'pos-session') { state.cashSession = e.target.value; state.cashTouched = true; renderCashSession(); renderLines(); renderPrincipalBranch(); changed(); }
         });
         // Arranca con la sucursal que la vista marcó (la del usuario).
         if ($('pos-branch') && !state.branch) state.branch = $('pos-branch').value;
-        $('pos-branch')?.addEventListener('change', (e) => { state.branch = e.target.value; });
+        $('pos-branch')?.addEventListener('change', (e) => { state.branch = e.target.value; syncBranch(); renderLines(); renderPrincipalBranch(); changed(); });
         $('pos-notes').addEventListener('input', (e) => { state.notes = e.target.value; });
 
         // Cobro y atajos
@@ -1063,8 +1145,9 @@
             state.payments = o.payments.map((p) => ({ method: p.method, amount: p.amount === null || p.amount === undefined ? '' : String(p.amount) }));
         }
         state.changeMethod = o.change_method || '';
-        state.cashSession = o.cash_session_id || '';
-        state.branch = o.branch_id || '';
+        state.cashSession = o.cash_session_id ? String(o.cash_session_id) : '';
+        state.cashTouched = true;
+        state.branch = o.branch_id ? String(o.branch_id) : state.branch;
         state.globalDiscount = num(o.global_discount);
         state.coupon = o.coupon_code || '';
         state.showGlobal = state.globalDiscount > 0;
@@ -1136,6 +1219,9 @@
         renderClient();
         renderPay();
         renderCashSession();
+        // La caja propuesta fija la sucursal: recién ahora se sabe quién es «de otra sucursal».
+        renderLines();
+        renderPrincipalBranch();
         changed();
     }
 

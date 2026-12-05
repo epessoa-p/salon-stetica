@@ -10,7 +10,7 @@
         <div class="row g-2 align-items-end">
             <div class="col-md-4">
                 <label class="form-label small mb-1">Fotos (hasta 10)</label>
-                <input type="file" name="photos[]" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" multiple required>
+                <input type="file" name="photos[]" class="form-control form-control-sm" accept="image/jpeg,image/png,image/webp" multiple required data-camera>
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Tipo</label>

@@ -30,7 +30,8 @@ class AccountsController extends ApiController
 
         return response()->json([
             'currency' => CompanySetting::current($companyId)->currency_symbol,
-            'accounts' => $list->map(fn ($a) => $this->row($a, (float) $a->saldo))->values(),
+            // Multimoneda: el saldo de cada cuenta en su moneda (balance) y en la base (balance_base).
+            'accounts' => $list->map(fn ($a) => $this->row($a, $a->shownBalance(), (float) $a->saldo))->values(),
             // El total suma solo las cuentas en la moneda base (las demás tienen su propio saldo).
             'total'    => round((float) $list->where('active', true)->whereNull('currency')->sum('saldo'), 2),
             'types'    => collect(FinancialAccount::TYPES)->map(fn ($label, $code) => ['code' => $code, 'label' => $label])->values(),
@@ -48,20 +49,23 @@ class AccountsController extends ApiController
             return $r;
         }
 
-        $balance = $financialAccount->balance();
+        // En una cuenta en otra moneda, el extracto va en esa moneda.
+        $foreign = (bool) $financialAccount->currency;
+        $signed = fn (AccountMovement $m) => $foreign ? ($m->isIn() ? 1 : -1) * (float) $m->fx_amount : $m->signedAmount();
+        $balance = $financialAccount->balanceInCurrency();
         $running = $balance;
         $movements = $financialAccount->movements()->orderByDesc('movement_date')->orderByDesc('id')->limit(100)->get()
-            ->map(function (AccountMovement $m) use (&$running) {
+            ->map(function (AccountMovement $m) use (&$running, $signed) {
                 $after = $m->isVoided() ? null : round($running, 2);
                 if (!$m->isVoided()) {
-                    $running -= $m->signedAmount();
+                    $running -= $signed($m);
                 }
 
                 return [
                     'id'            => $m->id,
                     'type'          => $m->type,
                     'origin'        => $m->typeLabel(),
-                    'amount'        => $m->signedAmount(),
+                    'amount'        => round($signed($m), 2),
                     'concept'       => $m->concept,
                     'category'      => $m->category,
                     'date'          => $m->movement_date->toDateString(),
@@ -72,7 +76,7 @@ class AccountsController extends ApiController
                 ];
             })->values();
 
-        return response()->json($this->row($financialAccount, $balance) + [
+        return response()->json($this->row($financialAccount, $balance, $financialAccount->balance()) + [
             'movements'     => $movements,
             'has_movements' => $financialAccount->movements()->exists(),
             'can'           => $this->abilities(),
@@ -174,6 +178,8 @@ class AccountsController extends ApiController
 
         $data = $request->validate([
             'amount'        => ['required', 'numeric', 'min:0.01'],
+            // Multimoneda: lo que entra si la cuenta destino es de otra moneda (sin él, con el cambio de hoy).
+            'other_amount'  => ['nullable', 'numeric', 'min:0.01'],
             'concept'       => ['nullable', 'string', 'max:255'],
             'movement_date' => ['nullable', 'date', 'before_or_equal:today'],
             'destination'   => ['required', 'regex:/^(cuenta|caja):\d+$/'],
@@ -189,7 +195,7 @@ class AccountsController extends ApiController
         return $this->attempt(function () use ($financialAccount, $data, $type, $id) {
             $this->accounts->transfer((int) $financialAccount->company_id, ['cuenta', $financialAccount->id], [$type, (int) $id], (float) $data['amount'], array_filter([
                 'concept' => $data['concept'] ?? null, 'movement_date' => $data['movement_date'] ?? null,
-            ]));
+            ]), 'from', isset($data['other_amount']) ? (float) $data['other_amount'] : null);
 
             return response()->json(['message' => 'Transferencia registrada.'], 201);
         });
@@ -248,8 +254,10 @@ class AccountsController extends ApiController
         ];
     }
 
-    protected function row(FinancialAccount $a, float $balance): array
+    /** $balance en la moneda de la cuenta; $baseBalance, lo mismo en la moneda base. */
+    protected function row(FinancialAccount $a, float $balance, ?float $baseBalance = null): array
     {
+        $rate = $a->currency ? \App\Models\ExchangeRate::forDay((int) $a->company_id, $a->currency) : null;
         return [
             'id'             => $a->id,
             'name'           => $a->name,
@@ -264,6 +272,9 @@ class AccountsController extends ApiController
             'currency'        => $a->currency,
             'currency_symbol' => CompanySetting::current((int) $a->company_id)->symbolFor($a->currency),
             'currency_locked' => $a->movements()->exists(),
+            'balance_base'    => round($baseBalance ?? $balance, 2),
+            // Para sugerir cuánto entra en un traspaso entre monedas.
+            'rate'            => $rate ? ['quoted_as' => $rate->quoted_as, 'quoted_value' => (float) $rate->quoted_value] : null,
         ];
     }
 }

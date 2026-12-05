@@ -44,11 +44,17 @@ class SalesController extends ApiController
             // Stock del almacén de la sucursal del usuario.
             'catalog'           => $pos->catalog($company, app(\App\Services\StockService::class)->warehouseFor($company->id, app(\App\Services\BranchResolver::class)->defaultFor($company->id, auth()->id()))),
             'categories'        => ServiceCategory::where('company_id', $company->id)->where('active', true)->orderBy('name')->get(['id', 'name']),
-            'specialists'       => Personal::where('company_id', $company->id)->where('active', true)->orderBy('full_name')->get(['id', 'full_name'])
-                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->full_name])->values(),
+            // Con su sucursal: la app avisa si atiende alguien de otra sucursal.
+            'specialists'       => Personal::with(['branch' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])
+                ->where('company_id', $company->id)->where('active', true)->orderBy('full_name')->get(['id', 'full_name', 'branch_id'])
+                ->map(fn ($p) => ['id' => $p->id, 'name' => $p->full_name, 'branch_id' => $p->branch_id, 'branch' => $p->branch?->name])->values(),
             'default_principal' => $this->ownPersonal()?->id,
             'payment_methods'   => $pos->paymentMethods($company->id),
+            // Cada caja con su sucursal: la sucursal de la venta es la de la caja.
             'cash_sessions'     => $this->openSessions(),
+            'default_branch'    => $home = app(\App\Services\BranchResolver::class)->defaultFor($company->id, auth()->id()),
+            'default_branch_name' => $home ? \App\Models\Branch::withoutGlobalScopes()->whereKey($home)->value('name') : null,
+            'multi_branch'      => \App\Models\Branch::where('company_id', $company->id)->where('active', true)->count() > 1,
             'require_cash'      => (bool) $setting->require_cash_session,
             // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
             'multi_currency'    => $setting->isMultiCurrency(),
@@ -205,13 +211,27 @@ class SalesController extends ApiController
         return $this->can($permission) ? null : $this->forbidden('No tienes permiso para cobrar.');
     }
 
+    /** Cajas donde puede cobrar (con la sucursal fija, solo las suyas): primero la suya, luego las de su sucursal. */
     protected function openSessions(): array
     {
-        return CashSession::with('register')->where('status', 'open')
-            ->whereHas('register', fn ($q) => $q->where('company_id', $this->company()->id))
-            ->get()
-            ->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name])
-            ->values()->all();
+        return app(\App\Services\BranchResolver::class)->openSessionsFor($this->company()->id, auth()->id());
+    }
+
+    /** Existencias del catálogo en el almacén de una sucursal (al elegir una caja de otra sucursal). */
+    public function stock(Request $request): JsonResponse
+    {
+        if ($r = $this->guard('sales.create')) {
+            return $r;
+        }
+        $company = $this->company();
+        $branchId = app(\App\Services\BranchResolver::class)->resolve($company->id, $request->integer('branch') ?: null, userId: auth()->id());
+        $catalog = app(PosController::class)->catalog($company, app(\App\Services\StockService::class)->warehouseFor($company->id, $branchId));
+
+        return response()->json([
+            'branch_id' => $branchId,
+            'items'     => $catalog->filter(fn ($it) => in_array($it['kind'], ['product', 'combo'], true))
+                ->map(fn ($it) => ['kind' => $it['kind'], 'id' => $it['id'], 'stock' => $it['stock'] ?? null])->values(),
+        ]);
     }
 
     protected function row(Sale $sale): array

@@ -348,6 +348,12 @@ class ReportController extends Controller
                         ->groupBy('branch_id')->orderByDesc('monto')->with('branch')->get()
                         ->map(fn ($r) => [$r->branch?->name ?? 'Sin sucursal', $r->n, number_format($r->monto, 2)])->all(),
                 ]] : []),
+                // Multimoneda: lo cobrado en cada moneda (solo si se cobró en otra).
+                ...(\App\Services\CollectedByCurrency::isMixed($cur = app(\App\Services\CollectedByCurrency::class)->rows((int) app(\App\Support\Tenancy::class)->id(), $from, $to, $this->branchId)) ? [[
+                    'title' => 'Cobrado por moneda',
+                    'head' => ['Moneda', 'Cobros', 'Monto', 'Equivale'],
+                    'rows' => collect($cur)->map(fn ($c) => [$c['currency'] ?? 'Base', $c['count'], $c['symbol'] . ' ' . number_format($c['amount'], 2), number_format($c['base'], 2)])->all(),
+                ]] : []),
                 [
                     'title' => 'Por dia',
                     'head' => ['Dia', 'Ventas', 'Total'],

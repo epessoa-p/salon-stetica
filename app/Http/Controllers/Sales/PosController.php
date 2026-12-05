@@ -49,10 +49,8 @@ class PosController extends Controller
         $defaultBranch = app(\App\Services\BranchResolver::class)->defaultFor($companyId, $user->id);
         $catalog = $this->catalog($company, app(\App\Services\StockService::class)->warehouseFor($companyId, $defaultBranch));
 
-        $openSessions = CashSession::with('register')
-            ->where('status', 'open')
-            ->whereHas('register', fn ($q) => $q->where('company_id', $companyId))
-            ->get();
+        // Cajas donde puede cobrar (con la sucursal fija, solo las suyas), con su sucursal.
+        $openSessions = app(\App\Services\BranchResolver::class)->openSessionsFor($companyId, $user->id);
 
         return view('sales.pos', [
             'noCompany'        => false,
@@ -61,13 +59,17 @@ class PosController extends Controller
             'categories'       => $categories,
             'sellsProducts'    => $sellsProducts,
             'sellsMemberships' => $sellsMemberships,
-            'specialists'      => Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name']),
+            // Con su sucursal: el POS avisa si atiende alguien de otra sucursal.
+            'specialists'      => Personal::with(['branch' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'name')])
+                ->where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(['id', 'full_name', 'branch_id']),
             'defaultPrincipal' => Personal::where('company_id', $companyId)->where('user_id', $user->id)->value('id'),
             'paymentMethods'   => $this->paymentMethods($companyId),
             // Con la sucursal fija, solo la suya.
             'branches'         => Branch::where('company_id', $companyId)->where('active', true)
                 ->when(\App\Support\BranchFilter::locked($companyId), fn ($q, $b) => $q->whereKey($b))->orderBy('name')->get(['id', 'name']),
             'defaultBranch'    => $defaultBranch,
+            'multiBranch'      => Branch::where('company_id', $companyId)->where('active', true)->count() > 1,
+            'defaultBranchName' => $defaultBranch ? Branch::withoutGlobalScopes()->whereKey($defaultBranch)->value('name') : null,
             'openSessions'     => $openSessions,
             'canCreateClient'  => $user->is_super_admin || $user->hasPermissionInCompany('clients.create', $company),
             'sellsOnCredit'    => $company->planAllows('finance'),
@@ -97,6 +99,7 @@ class PosController extends Controller
                 'price'       => (float) $s->price,
                 'duration'    => $s->duration_minutes,
                 'category_id' => $s->service_category_id,
+                'image'       => $s->image_url,
             ]);
 
         if ($sellsProducts) {
@@ -108,6 +111,7 @@ class PosController extends Controller
                         'name'  => $p->name,
                         'price' => (float) $p->price,
                         'stock' => (float) ($stock[$p->id] ?? 0),
+                        'image' => $p->image_url,
                     ])
             );
         }
@@ -150,6 +154,7 @@ class PosController extends Controller
                     'price'  => (float) $c->price,
                     'list'   => $c->listPrice(),
                     'detail' => $c->summary(),
+                    'image'  => $c->image_url,
                     // Cuántos combos alcanza el stock (null = sin productos, sin límite).
                     'stock'  => $products->isEmpty() ? null
                         : (float) $products->map(fn ($i) => floor(($have[$i->product_id] ?? 0) / max(0.01, (float) $i->quantity)))->min(),
@@ -171,6 +176,7 @@ class PosController extends Controller
                 'list'     => $p->listPrice(),
                 'duration' => $p->validityLabel(),
                 'detail'   => $p->summary(),
+                'image'    => $p->image_url,
             ])->values();
     }
 
@@ -282,6 +288,25 @@ class PosController extends Controller
         ]);
 
         return response()->json($this->checkout->clientSummary($client), 201);
+    }
+
+    /**
+     * Existencias del catálogo en el almacén de una sucursal: el POS las pide
+     * cuando se elige una caja de otra sucursal, para no ofrecer lo que allí no hay.
+     */
+    public function stock(Request $request): JsonResponse
+    {
+        $company = auth()->user()->getCurrentCompany();
+        abort_unless($company, 403);
+        $resolver = app(\App\Services\BranchResolver::class);
+        $branchId = $resolver->resolve($company->id, $request->integer('branch') ?: null, userId: auth()->id());
+        $catalog = $this->catalog($company, app(\App\Services\StockService::class)->warehouseFor($company->id, $branchId));
+
+        return response()->json([
+            'branch_id' => $branchId,
+            'items'     => $catalog->filter(fn ($it) => in_array($it['kind'], ['product', 'combo'], true))
+                ->map(fn ($it) => ['key' => $it['kind'] . ':' . $it['id'], 'stock' => $it['stock'] ?? null])->values(),
+        ]);
     }
 
     /** Desglose autoritativo del carrito (el mismo cálculo que el cobro). */

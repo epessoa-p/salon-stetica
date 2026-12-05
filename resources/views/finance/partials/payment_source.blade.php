@@ -49,7 +49,9 @@
             @else
                 <select name="financial_account_id" class="form-select form-select-sm" aria-label="Cuenta">
                     @foreach($accounts as $a)
-                        <option value="{{ $a->id }}" data-balance="{{ (float) $a->saldo }}" @selected((string) old('financial_account_id', $selectedAccount) === (string) $a->id)>{{ $a->name }} · saldo {{ number_format((float) $a->saldo, 2) }}</option>
+                        {{-- Multimoneda: el saldo en la moneda de la cuenta; el importe del formulario se escribe en ella. --}}
+                        <option value="{{ $a->id }}" data-balance="{{ $a->shownBalance() }}" data-symbol="{{ $a->symbol() }}" data-currency="{{ $a->currency }}"
+                                @selected((string) old('financial_account_id', $selectedAccount) === (string) $a->id)>{{ $a->name }} · saldo {{ $a->symbol() }} {{ number_format($a->shownBalance(), 2) }}</option>
                     @endforeach
                 </select>
                 <div class="small text-danger mt-1 d-none" data-balance-warning></div>
@@ -73,6 +75,20 @@
             warning.classList.toggle('d-none', !short);
             warning.textContent = short ? 'El saldo de esta cuenta no alcanza: tiene ' + balance.toFixed(2) + '.' : '';
         };
+        // Multimoneda: con una cuenta en otra moneda, el importe se escribe en esa moneda.
+        const symbol = () => {
+            const form = box.closest('form');
+            const target = form?.querySelector('[data-amount-symbol]');
+            if (!target) return;
+            const select = box.querySelector('[name=financial_account_id]');
+            const opt = box.querySelector('[name=source_type]:checked')?.value === 'cuenta' ? select?.selectedOptions[0] : null;
+            target.textContent = opt?.dataset.currency ? opt.dataset.symbol : target.dataset.base;
+            const hint = form.querySelector('[data-amount-currency-hint]');
+            if (hint) {
+                hint.classList.toggle('d-none', !opt?.dataset.currency);
+                hint.textContent = opt?.dataset.currency ? 'La cuenta es en ' + opt.dataset.currency + ': escribe el importe en ' + opt.dataset.currency + ' (se convierte con el cambio de hoy).' : '';
+            }
+        };
         const sync = () => {
             const type = box.querySelector('[name=source_type]:checked')?.value;
             box.querySelectorAll('[data-panel]').forEach((panel) => {
@@ -81,9 +97,10 @@
                 panel.querySelectorAll('select').forEach((el) => { el.disabled = !on; el.required = on; });
             });
             warn();
+            symbol();
         };
         box.querySelectorAll('[name=source_type]').forEach((radio) => radio.addEventListener('change', sync));
-        box.querySelector('[name=financial_account_id]')?.addEventListener('change', warn);
+        box.querySelector('[name=financial_account_id]')?.addEventListener('change', () => { warn(); symbol(); });
         amountInput?.addEventListener('input', warn);
         sync();
     }

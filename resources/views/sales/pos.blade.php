@@ -13,9 +13,15 @@
     $config = [
         'catalog'          => $catalog,
         'categories'       => $categories,
-        'specialists'      => $specialists->map(fn ($s) => ['id' => $s->id, 'name' => $s->full_name])->values(),
+        'specialists'      => $specialists->map(fn ($s) => ['id' => $s->id, 'name' => $s->full_name, 'branch_id' => $s->branch_id, 'branch' => $s->branch?->name])->values(),
         'paymentMethods'   => $paymentMethods,
-        'openSessions'     => $openSessions->map(fn ($s) => ['id' => $s->id, 'name' => $s->register?->name ?? 'Caja'])->values(),
+        // Cada caja con su sucursal: la caja decide la sucursal de la venta.
+        'openSessions'     => $openSessions,
+        'branches'         => $branches->map(fn ($b) => ['id' => $b->id, 'name' => $b->name])->values(),
+        'defaultBranch'    => $defaultBranch,
+        // Sucursal de quien cobra: si cobra en una caja de otra, se le avisa.
+        'multiBranch'      => $multiBranch,
+        'userBranch'       => $multiBranch && $defaultBranch ? ['id' => $defaultBranch, 'name' => $defaultBranchName] : null,
         'defaultPrincipal' => $defaultPrincipal,
         'currency'         => $setting->currency_symbol,
         // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
@@ -40,6 +46,7 @@
             'cashOpen'    => route('cash-sessions.create'),
             'quoteStore'  => $canQuote ? route('quotes.store') : null,
             'rateStore'   => route('exchange-rates.store'),
+            'stock'       => route('sales.pos.stock'),
         ],
         // Si el cobro falla, el carrito se reconstruye con lo enviado; si se
         // viene de una cotización, con sus líneas.
@@ -151,6 +158,7 @@
                         @endforeach
                     </select>
                     <div class="form-text">Recibe la propina y lo heredan las líneas sin profesional.</div>
+                    <div class="small mt-1 d-none pos-other-branch-note" id="pos-principal-branch"></div>
                 </div>
 
                 {{-- Líneas --}}
@@ -248,12 +256,14 @@
                     </button>
                     <div class="collapse" id="pos-more">
                         {{-- Con una sola sucursal no hay nada que elegir: el servidor la asigna. --}}
+                        {{-- Con una caja elegida la sucursal es la de la caja: solo se pregunta sin caja. --}}
                         @if($branches->count() > 1)
-                            <label class="form-label small mt-2 mb-1" for="pos-branch">Sucursal</label>
-                            <select id="pos-branch" class="form-select form-select-sm">
-                                <option value="">La de la caja o del profesional</option>
-                                @foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $defaultBranch)>{{ $b->name }}</option>@endforeach
-                            </select>
+                            <div id="pos-branch-box">
+                                <label class="form-label small mt-2 mb-1" for="pos-branch">Sucursal</label>
+                                <select id="pos-branch" class="form-select form-select-sm">
+                                    @foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $defaultBranch)>{{ $b->name }}</option>@endforeach
+                                </select>
+                            </div>
                         @endif
                         <label class="form-label small mt-2 mb-1" for="pos-notes">Notas</label>
                         <textarea id="pos-notes" rows="2" class="form-control form-control-sm"></textarea>
@@ -388,6 +398,20 @@
         transition: transform .1s ease, box-shadow .15s ease, border-color .15s ease;
     }
     .pos-card:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(0, 0, 0, .08); transform: translateY(-1px); }
+    /* Foto del servicio o producto (si el catálogo tiene imágenes) */
+    .pos-card.has-img { padding-top: .5rem; }
+    .pos-card-img { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; margin-bottom: .35rem; background: color-mix(in srgb, var(--c) 12%, #fff); }
+    .pos-card-img.compact { aspect-ratio: 16 / 7; }
+    .pos-card-bigicon { color: var(--c); font-size: 2.6rem; line-height: 1; opacity: .85; }
+    .pos-card-img.compact .pos-card-bigicon { font-size: 2rem; }
+    .pos-card-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
+    .pos-card:hover:not(:disabled) .pos-card-img img { transform: scale(1.04); }
+    .pos-line-thumb { --c: var(--svc); position: relative; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; overflow: hidden; vertical-align: middle; margin-right: .45rem; background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c); font-size: .95rem; }
+    .pos-line-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .pos-line-thumb.kind-product { --c: var(--prd); }
+    .pos-line-thumb.kind-membership { --c: var(--mem); }
+    .pos-line-thumb.kind-combo { --c: var(--cmb); }
+    .pos-line-thumb.kind-package { --c: var(--pkg); }
     .pos-card:active:not(:disabled) { transform: scale(.98); }
     .pos-card:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
     .pos-card:disabled { opacity: .45; cursor: not-allowed; }
@@ -396,7 +420,7 @@
     .pos-card.kind-combo { --c: var(--cmb); background: color-mix(in srgb, var(--cmb) 5%, #fff); }
     .pos-card.kind-package { --c: var(--pkg); background: color-mix(in srgb, var(--pkg) 5%, #fff); }
     .pos-card-list { font-size: .72rem; color: #9ca3af; text-decoration: line-through; font-weight: 400; margin-left: .25rem; }
-    .pos-card-icon { color: var(--c); font-size: .85rem; }
+    .pos-card-icon { color: var(--c); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
     .pos-card-name { font-weight: 600; font-size: .85rem; line-height: 1.2; color: #111827; }
     .pos-card-meta { font-size: .72rem; color: #6b7280; line-height: 1.2; }
     .pos-card-price { margin-top: auto; font-weight: 700; font-size: .9rem; color: #111827; }
@@ -443,6 +467,9 @@
     .pos-line-meta .price { width: 78px; }
     .pos-line-meta .disc { width: 70px; }
     .pos-badge { display: inline-block; font-size: .65rem; font-weight: 700; border-radius: 4px; padding: .05rem .35rem; margin-left: .25rem; vertical-align: middle; }
+    .pos-badge.other-branch { background: #fff3cd; color: #8a5a00; }
+    .pos-other-branch-note { color: #8a5a00; }
+    .pos-cash-warn { background: #fff3cd; color: #7a4f00; border-radius: 8px; padding: .4rem .6rem; }
     .pos-badge.product { background: color-mix(in srgb, var(--prd) 18%, #fff); color: #92400e; }
     .pos-badge.membership, .pos-badge.benefit { background: color-mix(in srgb, var(--mem) 15%, #fff); color: #9d174d; }
     .pos-badge.combo { background: color-mix(in srgb, var(--cmb) 15%, #fff); color: #075985; }

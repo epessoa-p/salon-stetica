@@ -34,7 +34,10 @@ class SubscriptionController extends Controller
             ? $subscription->payments()->latest('id')->get()
             : collect();
 
-        return view('system.subscriptions.show', compact('company', 'subscription', 'payments'));
+        // Qué pasaría al eliminar cada pago (aviso y bloqueo de lo grave).
+        $impacts = $payments->mapWithKeys(fn ($p) => [$p->id => SubscriptionPaymentController::deletionImpact($p->setRelation('subscription', $subscription))]);
+
+        return view('system.subscriptions.show', compact('company', 'subscription', 'payments', 'impacts'));
     }
 
     /**
