@@ -593,6 +593,7 @@ class Manual
                 'web' => ['where' => 'Inventario › Productos', 'route' => 'products.index', 'steps' => [
                     'Crea el producto con su precio, costo y stock mínimo.',
                     'Elige su categoría y marca (con el buscador de la lista).',
+                    '¿No existe la categoría o la marca? Escríbela y elige «Agregar…»: se crea sola al guardar el producto.',
                 ]],
                 'req' => ['plan' => 'inventory', 'any' => ['products.view']],
             ],

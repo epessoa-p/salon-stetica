@@ -275,6 +275,10 @@
         .ts-wrapper .ts-control { border-radius: .375rem; min-height: 38px; }
         .ts-wrapper.focus .ts-control { border-color: #d6a3c1; box-shadow: 0 0 0 .2rem rgba(168,85,133,.18); }
         .ts-wrapper.is-invalid .ts-control { border-color: #dc3545; }
+        /* data-create-later: lo nuevo se crea al guardar el formulario. */
+        .gl-later-note { color: #6b7280; }
+        .gl-later-note.is-pending { color: #A85585; font-weight: 600; }
+        .gl-later-badge { margin-left: .35rem; background: #faf0f6; color: #A85585; border: 1px solid #ecd7e3; font-weight: 600; font-size: .7rem; }
         .ts-wrapper.form-select-sm .ts-control { min-height: 31px; font-size: .875rem; }
         .ts-dropdown { border-color: #ecd7e3; border-radius: .5rem; box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 1080; }
         .ts-dropdown .active { background: #faf0f6; color: #7d3a62; }

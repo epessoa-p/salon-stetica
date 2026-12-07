@@ -4,6 +4,8 @@
  *   <select data-search>                       lista con buscador
  *   <select data-search data-search-url="…">   busca en el servidor (?q=) — listas grandes, p. ej. clientes
  *   <select data-search data-quick="#caja">     ofrece «+ Crear …» y abre la caja de alta rápida
+ *   <select data-search data-create-later="categoría">  lo escrito que no existe queda como «new:NOMBRE»
+ *        y el servidor lo crea al guardar el formulario. Aviso: un .gl-later-note junto al select.
  *   <select data-no-search>                    nunca se convierte
  *
  * El <select> original sigue siendo el que se envía: el formulario no cambia.
@@ -38,6 +40,7 @@
         var quickBox = quick ? document.querySelector(quick) : null;
         var label = (quickBox && quickBox.getAttribute('data-label')) || '';
         var empty = el.querySelector('option[value=""]');
+        var later = el.getAttribute('data-create-later');
 
         var settings = {
             allowEmptyOption: true,
@@ -80,7 +83,41 @@
             settings.persist = false;
         }
 
+        if (later !== null && !quickBox) {
+            var known = function (t) {
+                t = t.trim().toLocaleUpperCase();
+                return Object.keys(settings._ts.options).some(function (k) { return String(settings._ts.options[k].text).trim().toLocaleUpperCase() === t; });
+            };
+            settings.create = function (input) {
+                var t = input.trim().replace(/\s+/g, ' ').toLocaleUpperCase();
+                return { value: 'new:' + t, text: t };
+            };
+            settings.createFilter = function (input) { return input.trim().length >= 2 && !known(input); };
+            settings.render.option_create = function (d, e) {
+                return '<div class="create"><i class="bi bi-plus-circle"></i> Agregar ' + e(later) + ' <strong>«' + e(d.input.toLocaleUpperCase()) + '»</strong>'
+                    + '<div class="ts-sub">Se guardará automáticamente al guardar</div></div>';
+            };
+            settings.render.item = function (d, e) {
+                return '<div>' + e(d.text) + (String(d.value).indexOf('new:') === 0 ? ' <span class="badge gl-later-badge">nueva</span>' : '') + '</div>';
+            };
+        }
+
         var ts = new TomSelect(el, settings);
+        settings._ts = ts;
+        if (later !== null && !quickBox) {
+            var note = el.parentNode.querySelector('.gl-later-note');
+            var paint = function () {
+                if (!note) return;
+                var v = valueDesc.get.call(el);
+                var isNew = v.indexOf('new:') === 0;
+                note.classList.toggle('is-pending', isNew);
+                note.innerHTML = isNew
+                    ? '<i class="bi bi-plus-circle"></i> ' + esc(later.charAt(0).toUpperCase() + later.slice(1)) + ' nueva «' + esc(v.slice(4)) + '»: se guardará automáticamente al guardar.'
+                    : '<i class="bi bi-info-circle"></i> ' + esc(note.getAttribute('data-idle') || ('¿No está? Escríbela y se guardará automáticamente.'));
+            };
+            el.addEventListener('change', paint);
+            paint();
+        }
         if (el.classList.contains('is-invalid')) ts.wrapper.classList.add('is-invalid');
 
         // Cambios hechos por otros scripts sobre el <select> original.
