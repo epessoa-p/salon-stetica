@@ -204,7 +204,7 @@ class Manual
                 'summary' => 'Crea una cita en segundos, incluso para un cliente nuevo.',
                 'keywords' => 'cita nueva agendar reservar turno cliente nuevo calendario',
                 'web' => ['where' => 'Agenda › Calendario o Citas › Nueva Cita', 'route' => 'appointments.calendar', 'steps' => [
-                    'Pulsa «Nueva Cita» o haz clic en un día del calendario (en la vista Semana o Día, en la hora). Se abre un formulario rápido.',
+                    'Pulsa «Nueva Cita» o haz clic en un día del calendario (en la vista Semana, en la hora; en la vista Día, en la columna del profesional). Se abre un formulario rápido.',
                     'En Cliente escribe parte del nombre, teléfono o CI y elígelo de la lista.',
                     'Si no existe, escribe su nombre y elige «Crear cliente…» (o «Nuevo cliente»): con nombre y teléfono basta, y queda elegido.',
                     'Elige el servicio (completa precio y duración), el especialista y la hora. Debajo verás su horario y si choca con otra cita.',
@@ -224,9 +224,10 @@ class Manual
             [
                 'id' => 'agenda-ver', 'module' => 'agenda', 'title' => 'Ver la agenda y cambiar el estado de una cita',
                 'summary' => 'Calendario, lista de citas, confirmaciones y reprogramaciones.',
-                'keywords' => 'calendario citas estado confirmada atendida no asistió cancelar reprogramar',
+                'keywords' => 'calendario citas estado confirmada atendida no asistió cancelar reprogramar vista día por profesional columnas equipo',
                 'web' => ['where' => 'Agenda › Calendario / Citas', 'route' => 'appointments.index', 'steps' => [
                     'En Calendario ves el mes, la semana o el día. Elige un profesional para ver solo sus citas y su horario de fondo.',
+                    'La vista «Día» muestra una columna por profesional: arriba su nombre y cuántas citas tiene, en blanco sus horas de trabajo y rayado si ese día no trabaja. Haz clic en un hueco de su columna para agendarle una cita a esa hora.',
                     'En Citas tienes la lista con filtros por estado, fecha y cliente.',
                     'Abre una cita para editarla o cambiar su estado: pendiente, confirmada, atendida, no asistió o cancelada.',
                 ]],

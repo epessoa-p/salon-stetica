@@ -105,6 +105,13 @@ class AppointmentController extends Controller
 
         $events = $query->get()->map(fn (Appointment $a) => [
             'id' => $a->id,
+            // Para la vista «Día» por profesional: columna, hora de pared del salón y textos sueltos.
+            'personal_id' => $a->personal_id,
+            'wall' => ['date' => $a->starts_at->toDateString(), 'from' => $a->starts_at->format('H:i'), 'to' => optional($a->ends_at)->format('H:i')],
+            'client' => $a->client?->full_name ?? 'Cliente',
+            'service' => $a->service?->name ?? 'Servicio',
+            'status_label' => $a->statusLabel(),
+            'outside' => (bool) $a->outside_schedule,
             'title' => ($a->outside_schedule ? '⚠ ' : '') . ($a->client?->full_name ?? 'Cliente') . ' · ' . ($a->service?->name ?? 'Servicio')
                 . ($a->specialist ? ' · ' . $a->specialist->full_name : ''),
             'start' => $a->starts_at->toIso8601String(),
@@ -333,6 +340,40 @@ class AppointmentController extends Controller
         }
 
         return response()->json($events);
+    }
+
+    /**
+     * Vista «Día» del calendario: una columna por profesional con su horario de
+     * ese día (bloques, libre o sin horario cargado). Las citas llegan por events().
+     */
+    public function teamDay(Request $request)
+    {
+        $companyId = $this->companyId();
+        $date = rescue(fn () => Carbon::parse((string) $request->input('date'))->startOfDay(), null, false);
+        if (!$companyId || !$date) {
+            return response()->json(['specialists' => []]);
+        }
+
+        $branchId = BranchFilter::current($request, $companyId);
+        $staff = BranchFilter::staff(Personal::where('company_id', $companyId)->where('active', true), $branchId)
+            ->when($request->filled('personal_id'), fn ($q) => $q->whereKey($request->integer('personal_id')))
+            ->orderBy('full_name')->get(['id', 'full_name']);
+
+        return response()->json([
+            'date' => $date->toDateString(),
+            'specialists' => $staff->map(function (Personal $p) use ($date) {
+                $day = $this->schedules->rangeFor($p->id, $date, $date->copy())[$date->toDateString()] ?? null;
+
+                return [
+                    'id' => $p->id,
+                    'name' => $p->full_name,
+                    'configured' => (bool) ($day['configured'] ?? false),
+                    'off' => $day['off'] ?? null,
+                    'special' => (bool) ($day['special'] ?? false),
+                    'blocks' => $day['blocks'] ?? [],
+                ];
+            })->values(),
+        ]);
     }
 
     protected function authorizeAppointment(Appointment $appointment): void

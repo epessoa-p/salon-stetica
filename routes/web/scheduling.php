@@ -10,6 +10,7 @@ Route::prefix('admin/appointments')->name('appointments.')->middleware('check-pe
     Route::get('/calendar', [AppointmentController::class, 'calendar'])->name('calendar');
     Route::get('/events', [AppointmentController::class, 'events'])->name('events');
     Route::get('/schedule-events', [AppointmentController::class, 'scheduleEvents'])->name('schedule-events');
+    Route::get('/team-day', [AppointmentController::class, 'teamDay'])->name('team-day');
     Route::get('/availability', [AppointmentController::class, 'availability'])->name('availability');
     Route::get('/create', [AppointmentController::class, 'create'])->name('create')->middleware('check-permission:appointments.create');
     Route::get('/clients-lookup', [AppointmentController::class, 'clientLookup'])->name('clients-lookup');

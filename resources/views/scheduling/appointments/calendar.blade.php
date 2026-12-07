@@ -60,6 +60,7 @@
 @push('scripts')
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/index.global.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.15/locales-all.global.min.js"></script>
+<script src="{{ asset('js/team-day.js') }}?v={{ filemtime(public_path('js/team-day.js')) }}"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         var el = document.getElementById('calendar');
@@ -69,12 +70,31 @@
         // Recuerda el profesional elegido entre visitas.
         try { person.value = localStorage.getItem('calPerson') || ''; } catch (e) {}
 
+        function newAppointment(date, time, personalId) {
+            var opts = { date: date, time: time || '', personal_id: personalId || '' };
+            if (!(window.GlAppointment && GlAppointment.open(opts))) {
+                window.location = '{{ route('appointments.create') }}?date=' + date + (personalId ? '&personal_id=' + personalId : '');
+            }
+        }
+
+        // Vista «Día»: una columna por profesional, con su horario y sus citas.
+        var team = GlTeamDay.create({
+            url: '{{ route('appointments.team-day') }}',
+            params: function () { return { branch: {{ (int) $branchId }}, personal_id: person.value }; },
+            calendar: function () { return calendar; },
+            onSlot: newAppointment,
+        });
+
         var calendar = new FullCalendar.Calendar(el, {
-            initialView: 'dayGridMonth',
+            plugins: [team.plugin],
+            initialView: (function () { try { return localStorage.getItem('calView') || 'dayGridMonth'; } catch (e) { return 'dayGridMonth'; } })(),
+            datesSet: function (info) { try { localStorage.setItem('calView', info.view.type); } catch (e) {} },
             locale: 'es',
             firstDay: 1,
+            eventsSet: team.refresh,
             // Textos fijos: no dependen de que cargue el archivo de idiomas.
-            buttonText: { today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día', list: 'Lista' },
+            buttonText: { today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día', list: 'Lista', teamDay: 'Día' },
+            views: { teamDay: { buttonText: 'Día', titleFormat: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } } },
             buttonHints: { prev: 'Anterior', next: 'Siguiente', today: 'Ir a hoy' },
             viewHints: 'Vista de $0',
             allDayText: 'Todo el día',
@@ -84,7 +104,7 @@
             headerToolbar: {
                 left: 'prev,next today',
                 center: 'title',
-                right: 'dayGridMonth,timeGridWeek,timeGridDay'
+                right: 'dayGridMonth,timeGridWeek,teamDay'
             },
             // Citas (filtradas por profesional) y, si se elige uno, su horario de fondo.
             eventSources: [
@@ -93,12 +113,12 @@
             ],
             eventDisplay: 'block',
             dateClick: function (info) {
-                // Nueva cita en un modal, con el día (y la hora, en la vista semanal o diaria) ya puestos.
-                var opts = { date: info.dateStr.slice(0, 10), time: info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '', personal_id: person.value };
-                if (!(window.GlAppointment && GlAppointment.open(opts))) {
-                    window.location = '{{ route('appointments.create') }}?date=' + opts.date + (person.value ? '&personal_id=' + person.value : '');
-                }
+                // Nueva cita en un modal, con el día (y la hora, en la vista semanal) ya puestos.
+                newAppointment(info.dateStr.slice(0, 10), info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '', person.value);
             },
+            // En el mes, el número del día abre la vista «Día» del equipo.
+            navLinks: true,
+            navLinkDayClick: function (date) { calendar.changeView('teamDay', date); },
             eventClick: function (info) {
                 if (info.event.url) {
                     info.jsEvent.preventDefault();
@@ -116,11 +136,50 @@
         }
         person.addEventListener('change', function () {
             onPerson();
+            team.refresh();
             // Con un profesional elegido, la vista semanal muestra mejor su horario.
             if (person.value && calendar.view.type === 'dayGridMonth') calendar.changeView('timeGridWeek');
         });
         document.getElementById('cal-schedule-legend').classList.toggle('d-none', !person.value);
     });
 </script>
+@endpush
+
+@push('styles')
+<style>
+    /* Vista «Día» por profesional (public/js/team-day.js) */
+    .gtd-scroll { overflow: auto; max-height: 75vh; border: 1px solid #e9e4ea; border-radius: .75rem; background: #fff; }
+    .gtd-grid { min-width: calc(64px + var(--gtd-cols, 1) * 170px); }
+    .gtd-head { display: grid; grid-template-columns: 64px repeat(var(--gtd-cols, 1), minmax(170px, 1fr)); position: sticky; top: 0; z-index: 4; background: #fff; border-bottom: 1px solid #e9e4ea; }
+    .gtd-corner { position: sticky; left: 0; background: #fff; z-index: 5; border-right: 1px solid #f0ecf1; }
+    .gtd-colhead { display: grid; grid-template-columns: auto 1fr; column-gap: .45rem; align-items: center; padding: .6rem .75rem; border-left: 1px solid #f0ecf1; min-width: 0; }
+    .gtd-dot { width: 10px; height: 10px; border-radius: 50%; grid-row: span 2; }
+    .gtd-name { font-weight: 700; font-size: .82rem; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1f2937; }
+    .gtd-sub { font-size: .72rem; color: #6b7280; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gtd-off-tag { color: #b45309; }
+    .gtd-body { position: relative; display: grid; grid-template-columns: 64px repeat(var(--gtd-cols, 1), minmax(170px, 1fr));
+        background-image: linear-gradient(to bottom, #efe9f0 1px, transparent 1px); }
+    .gtd-times { position: sticky; left: 0; z-index: 3; background: #fff; border-right: 1px solid #f0ecf1; }
+    .gtd-time { position: absolute; right: 8px; transform: translateY(-50%); font-size: .7rem; color: #9ca3af; background: #fff; padding: 0 2px; }
+    .gtd-time:first-child { transform: none; }
+    .gtd-col { position: relative; border-left: 1px solid #f0ecf1; background: rgba(243, 244, 246, .75); cursor: pointer; }
+    .gtd-col.is-open { background: transparent; }
+    .gtd-col.is-off { background: repeating-linear-gradient(135deg, rgba(243,244,246,.9), rgba(243,244,246,.9) 8px, rgba(229,231,235,.9) 8px, rgba(229,231,235,.9) 16px); cursor: default; }
+    .gtd-block { position: absolute; left: 0; right: 0; background: #fff; border-top: 2px solid #10b98155; }
+    .gtd-block.is-special { border-top-color: #f59e0b88; background: #fffbeb; }
+    .gtd-event { position: absolute; z-index: 2; display: flex; flex-direction: column; overflow: hidden; padding: 3px 7px; border-radius: 8px; border-left: 4px solid; text-decoration: none; color: #1f2937; font-size: .75rem; line-height: 1.25; box-shadow: 0 1px 2px rgba(0,0,0,.06); transition: box-shadow .15s, transform .15s; }
+    .gtd-event:hover { box-shadow: 0 4px 12px rgba(0,0,0,.12); transform: translateY(-1px); z-index: 3; color: #111827; }
+    .gtd-ev-time { font-weight: 600; font-size: .7rem; color: #4b5563; }
+    .gtd-ev-client { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gtd-ev-service { color: #4b5563; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .gtd-event.is-short { flex-direction: row; gap: .35rem; align-items: center; }
+    .gtd-event.is-short .gtd-ev-service { display: none; }
+    .gtd-ghost { position: absolute; left: 4px; right: 4px; height: 32px; border: 1px dashed #A85585; border-radius: 8px; color: #A85585; font-size: .72rem; font-weight: 600; padding: 2px 8px; background: rgba(168,85,133,.06); display: none; pointer-events: none; z-index: 1; }
+    .gtd-ghost.show { display: block; }
+    .gtd-now { position: absolute; left: 64px; right: 0; height: 2px; background: #ef4444; z-index: 3; pointer-events: none; }
+    .gtd-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+    .gtd-empty { padding: 2rem; text-align: center; color: #6b7280; }
+    .fc .gl-team-day { overflow: visible; }
+</style>
 @endpush
 @endif
