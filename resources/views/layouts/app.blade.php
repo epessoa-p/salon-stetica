@@ -256,6 +256,11 @@
                             @endif
                         </form>
                     @endif
+                    {{-- Ayuda: abre el manual en el módulo de la pantalla actual. --}}
+                    @php $helpModule = \App\Support\Manual::moduleForRoute(request()->route()?->getName()); @endphp
+                    <a href="{{ route('manual.index', $helpModule ? ['m' => $helpModule] : []) }}" class="btn btn-icon" title="Manual de uso" data-test="help-button">
+                        <i class="bi bi-question-circle"></i>
+                    </a>
                     {{-- Menú del perfil: datos del usuario, accesos propios y cerrar sesión --}}
                     @php
                         $initials = collect(preg_split('/\s+/', trim($authUser->name)))->filter()->take(2)

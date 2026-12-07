@@ -190,6 +190,44 @@
                 </div>
             </div>
 
+            {{-- Reglas de redondeo --}}
+            @php($stepNow = old('amount_step', \App\Models\CompanySetting::stepKey($setting->amount_step) ?? '0.01'))
+            <div class="col-12">
+                <div class="card border-0 shadow-sm" id="rounding-card">
+                    <div class="card-header bg-white border-0 pt-3">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-123" style="color:#A85585"></i> Reglas de redondeo</h6>
+                        <div class="small text-muted">De cuánto en cuánto se pueden escribir los montos en {{ $setting->currency_symbol ?: 'la moneda base' }}.</div>
+                    </div>
+                    <div class="card-body pt-2">
+                        <div class="row g-2 rounding-options">
+                            @foreach(\App\Models\CompanySetting::AMOUNT_STEPS as $key => [$name, $ok, $no])
+                                <div class="col-sm-6 col-lg">
+                                    <input type="radio" class="btn-check" name="amount_step" id="step-{{ $loop->index }}" value="{{ $key }}" @checked((string) $stepNow === (string) $key) data-step="{{ $key }}">
+                                    <label class="rounding-option w-100 h-100" for="step-{{ $loop->index }}" data-test="step-{{ $key }}">
+                                        <span class="d-flex justify-content-between align-items-start gap-2">
+                                            <span class="fw-semibold">{{ $name }}</span>
+                                            @if($key === '0.01')<span class="badge rounded-pill text-bg-light border">Recomendado</span>@endif
+                                        </span>
+                                        <span class="d-block small mt-1 text-success"><i class="bi bi-check-circle"></i> {{ $ok }}</span>
+                                        <span class="d-block small text-danger {{ $no ? '' : 'invisible' }}"><i class="bi bi-x-circle"></i> {{ $no ?: '—' }}</span>
+                                    </label>
+                                </div>
+                            @endforeach
+                        </div>
+                        @error('amount_step')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+
+                        <div class="alert alert-warning small mt-3 mb-0 d-none" id="rounding-offenders" role="status"></div>
+
+                        <div class="small text-muted mt-3">
+                            <i class="bi bi-info-circle"></i>
+                            Se aplica al <strong>escribir</strong> montos: precios de venta de servicios, productos, combos, paquetes y membresías, y en el
+                            punto de venta (web y app) el precio, los descuentos, la propina, lo recibido y el anticipo.
+                            No cambia lo ya guardado ni redondea lo que calcula el sistema (impuestos o descuentos en %), ni los pagos en otra moneda.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             {{-- Facturación --}}
             <div class="col-12">
                 <div class="card border-0 shadow-sm">
@@ -268,6 +306,38 @@
         padding.addEventListener('input', renderFolio);
         renderFolio();
     }
+
+    // Reglas de redondeo: avisa qué precios del catálogo no cumplirían la regla elegida.
+    var prices = @json($catalogPrices ?? []);
+    var offenders = document.getElementById('rounding-offenders');
+    function fits(amount, step) {
+        var c = Math.round(Math.abs(amount) * 100), s = Math.max(1, Math.round(step * 100));
+        return c % s === 0;
+    }
+    function renderOffenders() {
+        var picked = document.querySelector('input[name="amount_step"]:checked');
+        if (!offenders || !picked) return;
+        var step = parseFloat(picked.value);
+        var bad = prices.filter(function (p) { return !fits(p[2], step); });
+        if (!bad.length) { offenders.classList.add('d-none'); offenders.innerHTML = ''; return; }
+        var esc = function (t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; };
+        var list = bad.slice(0, 8).map(function (p) {
+            return '<li>' + esc(p[0]) + ' · ' + esc(p[1]) + ': <strong>' + Number(p[2]).toFixed(2) + '</strong></li>';
+        }).join('');
+        offenders.innerHTML = '<i class="bi bi-exclamation-triangle"></i> <strong>' + bad.length + (bad.length === 1 ? ' precio' : ' precios')
+            + ' del catálogo no ' + (bad.length === 1 ? 'cumple' : 'cumplen') + ' esta regla.</strong> Se siguen vendiendo con su precio actual, '
+            + 'pero al editarlos tendrás que ajustarlos.<ul class="mb-0 mt-1">' + list + '</ul>'
+            + (bad.length > 8 ? '<div class="mt-1">… y ' + (bad.length - 8) + ' más.</div>' : '');
+        offenders.classList.remove('d-none');
+    }
+    document.querySelectorAll('input[name="amount_step"]').forEach(function (r) { r.addEventListener('change', renderOffenders); });
+    renderOffenders();
 })();
 </script>
+<style>
+    .rounding-option { display: block; cursor: pointer; border: 1px solid #e5e7eb; border-radius: .75rem; padding: .7rem .85rem; background: #fff; transition: border-color .15s, box-shadow .15s; }
+    .rounding-option:hover { border-color: #d9b3c9; }
+    .btn-check:checked + .rounding-option { border-color: #A85585; box-shadow: 0 0 0 .2rem rgba(168, 85, 133, .15); background: #fdf7fa; }
+    .btn-check:focus-visible + .rounding-option { outline: 2px solid #A85585; outline-offset: 2px; }
+</style>
 @endpush

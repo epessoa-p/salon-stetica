@@ -139,7 +139,7 @@ class ServiceController extends Controller
             'service_category_id' => ['nullable', 'exists:service_categories,id'],
             'name'                => ['required', 'string', 'max:255'],
             'description'         => ['nullable', 'string'],
-            'price'               => ['required', 'numeric', 'min:0'],
+            'price'               => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep()],
             'duration_minutes'    => ['nullable', 'integer', 'min:0'],
             'active'              => ['nullable', 'boolean'],
         ]);

@@ -104,7 +104,7 @@ class ComboController extends Controller
         $v = $request->validate([
             'name'               => ['required', 'string', 'max:120'],
             'description'        => ['nullable', 'string', 'max:1000'],
-            'price'              => ['required', 'numeric', 'min:0'],
+            'price'              => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep($companyId)],
             'sort_order'         => ['nullable', 'integer', 'min:0', 'max:999'],
             'items'              => ['nullable', 'array'],
             'items.*.ref'        => ['nullable', 'string', 'regex:/^(service|product):\d+$/'],

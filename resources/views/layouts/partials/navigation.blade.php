@@ -186,6 +186,11 @@
             </a>
         </li>
     @endif
+    <li class="nav-item">
+        <a class="nav-link app-link {{ request()->routeIs('manual.*') ? 'active' : '' }}" href="{{ route('manual.index') }}">
+            <i class="bi bi-journal-bookmark"></i> Manual de uso
+        </a>
+    </li>
 </ul>
 
 {{-- Secciones colapsables --}}

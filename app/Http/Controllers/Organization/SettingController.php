@@ -25,7 +25,32 @@ class SettingController extends Controller
             'timezones'  => CompanySetting::timezoneOptions(),
             // País, moneda y zona horaria: el salón los ve, solo el super admin los cambia.
             'regionLocked' => !$user->is_super_admin,
+            // Reglas de redondeo: la pantalla avisa qué precios no cumplirían la regla elegida.
+            'catalogPrices' => $company ? $this->catalogPrices($company->id) : [],
         ]);
+    }
+
+    /** Precios de venta del catálogo: [tipo, nombre, precio], para revisar la regla de redondeo. */
+    protected function catalogPrices(int $companyId): array
+    {
+        $sources = [
+            'Servicio'  => \App\Models\Service::class,
+            'Producto'  => \App\Models\Product::class,
+            'Combo'     => \App\Models\Combo::class,
+            'Paquete'   => \App\Models\ServicePackage::class,
+            'Membresía' => \App\Models\MembershipPlan::class,
+        ];
+        $rows = [];
+
+        foreach ($sources as $kind => $model) {
+            $model::withoutGlobalScopes()->where('company_id', $companyId)->where('active', true)->whereNull('deleted_at')
+                ->orderBy('name')->get(['name', 'price'])
+                ->each(function ($r) use (&$rows, $kind) {
+                    $rows[] = [$kind, $r->name, round((float) $r->price, 2)];
+                });
+        }
+
+        return $rows;
     }
 
     public function update(Request $request)
@@ -60,6 +85,7 @@ class SettingController extends Controller
             'receivable_default_days'  => ['required', 'integer', 'min:1', 'max:365'],
             'appointment_slot_minutes' => ['required', 'integer', 'min:5', 'max:240'],
             'attendance_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'amount_step'              => ['required', 'in:' . implode(',', array_keys(CompanySetting::AMOUNT_STEPS))],
         ]);
 
         $validated['tax_included'] = $request->boolean('tax_included');

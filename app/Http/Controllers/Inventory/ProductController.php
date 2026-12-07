@@ -138,7 +138,7 @@ class ProductController extends Controller
             'description'         => ['nullable', 'string'],
             'unit'                => ['nullable', 'string', 'max:50'],
             'cost'                => ['nullable', 'numeric', 'min:0'],
-            'price'               => ['required', 'numeric', 'min:0'],
+            'price'               => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep()],
             'min_stock'           => ['nullable', 'numeric', 'min:0'],
             'current_stock'       => ['nullable', 'numeric', 'min:0'],
             'active'              => ['nullable', 'boolean'],

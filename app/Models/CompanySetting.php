@@ -22,7 +22,7 @@ class CompanySetting extends Model
         'currency', 'currency_symbol', 'country', 'timezone',
         'tax_rate', 'tax_included', 'tax_label',
         'invoice_business_name', 'invoice_nit', 'invoice_address', 'invoice_phone', 'invoice_footer',
-        'sale_prefix', 'sale_padding', 'quote_valid_days', 'receivable_default_days',
+        'sale_prefix', 'sale_padding', 'quote_valid_days', 'receivable_default_days', 'amount_step',
         'appointment_slot_minutes', 'attendance_tolerance_minutes', 'require_cash_session',
         'cash_close_mode', 'cash_denominations',
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
@@ -60,6 +60,7 @@ class CompanySetting extends Model
         'sale_padding'             => 6,
         'quote_valid_days'         => 15,
         'receivable_default_days'  => 30,
+        'amount_step'              => 0.01,
         'appointment_slot_minutes' => 30,
         'attendance_tolerance_minutes' => 10,
         'require_cash_session'     => false,
@@ -79,6 +80,19 @@ class CompanySetting extends Model
     {
         return Attribute::get(fn () => true);
     }
+
+    /**
+     * Reglas de redondeo: de cuánto en cuánto se escriben los montos en la moneda
+     * base (precios de venta y lo que se teclea en el punto de venta).
+     * Clave = paso; valor = [nombre, ejemplos válidos, ejemplos que no se aceptan].
+     */
+    public const AMOUNT_STEPS = [
+        '0.01' => ['Con centavos', '2.75 · 3.08 · 12.99', null],
+        '0.05' => ['De 5 en 5 centavos', '2.75 · 3.05 · 12.95', '2.72 · 3.08'],
+        '0.10' => ['Con décimos', '2.70 · 3.10 · 12.90', '2.75 · 3.08'],
+        '0.50' => ['Enteros y medios', '2 · 2.50 · 3 · 3.50', '2.70 · 2.16 · 3.08'],
+        '1'    => ['Solo enteros', '2 · 3 · 15 · 120', '2.50 · 3.08'],
+    ];
 
     /** Cómo se cuenta el efectivo al cerrar caja. */
     public const CLOSE_MODES = [
@@ -498,6 +512,51 @@ class CompanySetting extends Model
         }
 
         unset(static::$cache[$companyId]);
+    }
+
+    /** Paso de los montos (0.01, 0.05, 0.10, 0.50 o 1). Un valor desconocido vuelve a centavos. */
+    public function amountStep(): float
+    {
+        return static::stepKey($this->amount_step) !== null ? (float) $this->amount_step : 0.01;
+    }
+
+    /** Clave de AMOUNT_STEPS para un paso (0.5 → '0.50'), o null si no es ninguno de ellos. */
+    public static function stepKey($step): ?string
+    {
+        foreach (array_keys(static::AMOUNT_STEPS) as $key) {
+            if (abs((float) $key - (float) $step) < 0.0001) {
+                return (string) $key;
+            }
+        }
+
+        return null;
+    }
+
+    /** El paso para el atributo step de un input (0.5 → "0.5", 1 → "1"). */
+    public function stepAttr(): string
+    {
+        return rtrim(rtrim(number_format($this->amountStep(), 2, '.', ''), '0'), '.');
+    }
+
+    /** ¿El monto respeta la regla? Se compara en centavos para evitar errores de coma flotante. */
+    public function fitsStep($amount): bool
+    {
+        return static::fits($amount, $this->amountStep());
+    }
+
+    public static function fits($amount, float $step): bool
+    {
+        $cents = (int) round(abs((float) $amount) * 100);
+
+        return $cents % max(1, (int) round($step * 100)) === 0;
+    }
+
+    /** La regla en palabras, para ayudas y mensajes: «Enteros y medios (ej.: 2 · 2.50 · 3 · 3.50)». */
+    public function stepHint(): string
+    {
+        [$name, $examples] = static::AMOUNT_STEPS[static::stepKey($this->amountStep()) ?? '0.01'];
+
+        return $name . ' (ej.: ' . $examples . ')';
     }
 
     /** Formatea un monto con el símbolo configurado. */

@@ -22,7 +22,9 @@ class MeController extends ApiController
             'user'     => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'is_super_admin' => (bool) $user->is_super_admin],
             'company'  => AuthController::companyCard($company) + ['currency_symbol' => $setting->currency_symbol, 'timezone' => $setting->timezoneName(), 'utc_offset_minutes' => now()->utcOffset(),
                 // Multimoneda: moneda base y las que también acepta ([] = solo la base).
-                'currency' => strtoupper((string) $setting->currency), 'extra_currencies' => $setting->extraCurrencies()],
+                'currency' => strtoupper((string) $setting->currency), 'extra_currencies' => $setting->extraCurrencies(),
+                // Regla de redondeo: de cuánto en cuánto se escriben los montos, y su explicación.
+                'amount_step' => $setting->amountStep(), 'amount_step_hint' => $setting->stepHint()],
             'personal' => $personal ? ['id' => $personal->id, 'full_name' => $personal->full_name, 'cargo' => $personal->cargo?->name] : null,
             // Lo que la app puede mostrar: módulo en el plan + permiso (o lo propio).
             'abilities' => [

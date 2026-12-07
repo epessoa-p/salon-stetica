@@ -40,8 +40,9 @@
                                 <label class="form-label" for="f-price">Precio del combo <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">{{ $currency }}</span>
-                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="0.5" required value="{{ old('price', $combo->price ?? 0) }}">
+                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="{{ \App\Models\CompanySetting::current()->stepAttr() }}" required value="{{ old('price', $combo->price ?? 0) }}">
                                 </div>
+                                @include('components.step_hint')
                             </div>
                             <div class="col-12">
                                 <label class="form-label" for="f-desc">Descripción</label>

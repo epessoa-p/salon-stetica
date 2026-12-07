@@ -102,7 +102,7 @@ class MembershipPlanController extends Controller
         $v = $request->validate([
             'name'                => ['required', 'string', 'max:120'],
             'description'         => ['nullable', 'string', 'max:1000'],
-            'price'               => ['required', 'numeric', 'min:0'],
+            'price'               => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep($companyId)],
             'duration_days'       => ['required', 'integer', 'min:1', 'max:3650'],
             'discount_percent'    => ['required', 'numeric', 'min:0', 'max:100'],
             'discount_scope'      => ['required', Rule::in(array_keys(MembershipPlan::SCOPES))],

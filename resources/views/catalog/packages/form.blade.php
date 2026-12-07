@@ -38,8 +38,9 @@
                                 <label class="form-label" for="f-price">Precio <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">{{ $currency }}</span>
-                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="0.5" required value="{{ old('price', $package->price ?? 0) }}">
+                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="{{ \App\Models\CompanySetting::current()->stepAttr() }}" required value="{{ old('price', $package->price ?? 0) }}">
                                 </div>
+                                @include('components.step_hint')
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="f-days">Plazo para usarlo</label>

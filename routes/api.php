@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\CommissionController;
 use App\Http\Controllers\Api\V1\ExpensesController;
 use App\Http\Controllers\Api\V1\ManagementController;
+use App\Http\Controllers\Api\V1\ManualController;
 use App\Http\Controllers\Api\V1\MeController;
 use App\Http\Controllers\Api\V1\MessagingController;
 use App\Http\Controllers\Api\V1\ReportsController;
@@ -35,6 +36,8 @@ Route::prefix('v1')->name('api.')->group(function () {
 
         Route::middleware('api.company')->group(function () {
             Route::get('me', MeController::class)->name('me');
+            // Manual de uso: solo los temas de lo que el usuario puede usar.
+            Route::get('manual', ManualController::class)->name('manual');
 
             Route::get('agenda', [AgendaController::class, 'index'])->name('agenda');
             Route::get('agenda/options', [AgendaController::class, 'options'])->name('agenda.options');

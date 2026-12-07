@@ -213,7 +213,7 @@ class CatalogController extends ApiController
         $data = $request->validate([
             'name'                => ['required', 'string', 'max:255'],
             'service_category_id' => ['nullable', Rule::exists('service_categories', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
-            'price'               => ['required', 'numeric', 'min:0'],
+            'price'               => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep($companyId)],
             'duration_minutes'    => ['nullable', 'integer', 'min:5', 'max:1440'],
             'description'         => ['nullable', 'string', 'max:2000'],
             'active'              => ['nullable', 'boolean'],

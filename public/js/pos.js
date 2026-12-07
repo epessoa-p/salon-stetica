@@ -20,6 +20,12 @@
     // Tienen tope de stock: productos y combos con productos.
     const limited = (it) => it.stock !== null && it.stock !== undefined;
 
+    // Regla de redondeo de la empresa (Preferencias): de cuánto en cuánto se escriben los montos.
+    const STEP = String(C.amountStep || '0.01');
+    const fitsStep = (v) => Math.round(Math.abs(Number(v) || 0) * 100) % Math.max(1, Math.round(Number(STEP) * 100)) === 0;
+    // Un monto que el sistema propone (precio del catálogo, total exacto) se acepta aunque no siga la regla.
+    const stepFor = (proposed, current) => (!fitsStep(proposed) && Number(current) === Number(proposed) ? '0.01' : STEP);
+
     // ------------------------------------------------------------------
     //  Estado
     // ------------------------------------------------------------------
@@ -254,9 +260,9 @@
                     </div>
                     <div class="pos-line-meta">
                         ${isMember ? '' : `<select class="form-select" data-field="personal_id" title="Atendido por">${specialistOptions(l.personal_id)}</select>`}
-                        <input type="number" class="form-control price no-uppercase" data-field="price" min="0" step="0.5" value="${l.price}" title="Precio unitario">
+                        <input type="number" class="form-control price no-uppercase" data-field="price" min="0" step="${stepFor((byKey[l.key] || {}).price, l.price)}" value="${l.price}" title="Precio unitario">
                         ${l.showDisc || l.discount > 0
-                            ? `<input type="number" class="form-control disc no-uppercase" data-field="discount" min="0" step="0.5" value="${l.discount || ''}" placeholder="Desc." title="Descuento de la línea">`
+                            ? `<input type="number" class="form-control disc no-uppercase" data-field="discount" min="0" step="${STEP}" value="${l.discount || ''}" placeholder="Desc." title="Descuento de la línea">`
                             : '<button type="button" class="pos-link" data-act="disc">+ desc.</button>'}
                     </div>
                 </div>
@@ -327,7 +333,11 @@
         if (!field) return;
         const l = state.lines[+e.target.closest('.pos-line').dataset.i];
         if (field === 'personal_id') { l.personal_id = e.target.value; renderLines(); }
-        if (field === 'price') l.price = Math.max(0, num(e.target.value));
+        if (field === 'price') {
+            l.price = Math.max(0, num(e.target.value));
+            // Solo el precio del catálogo se libra de la regla; cualquier otro la sigue.
+            e.target.step = stepFor((byKey[l.key] || {}).price, e.target.value);
+        }
         if (field === 'discount') l.discount = Math.max(0, num(e.target.value));
         changed();
     }
@@ -1043,12 +1053,14 @@
             const method = C.paymentMethods.find((m) => m.code === state.payment);
             if (method && method.cash) $('pos-received').focus();
         });
-        $('pos-received').addEventListener('input', (e) => { state.received = e.target.value; renderTotals(); });
+        $('pos-received').addEventListener('input', (e) => { e.target.step = STEP; state.received = e.target.value; renderTotals(); });
         $('pos-quick').addEventListener('click', (e) => {
             const b = e.target.closest('[data-received]');
             if (!b) return;
             state.received = b.dataset.received;
             $('pos-received').value = state.received;
+            // «Exacto» puede no seguir la regla (impuestos, % de descuento): se acepta tal cual.
+            $('pos-received').step = stepFor(state.received, state.received);
             renderTotals();
         });
 
@@ -1190,7 +1202,7 @@
                 <span class="small text-muted">Descuento global</span>
                 <div class="input-group input-group-sm" style="width: 140px;">
                     <span class="input-group-text">${esc(C.currency)}</span>
-                    <input type="number" id="pos-gd-input" class="form-control text-end no-uppercase" min="0" step="0.5">
+                    <input type="number" id="pos-gd-input" class="form-control text-end no-uppercase" min="0" step="${STEP}">
                 </div>
             </div>`;
 

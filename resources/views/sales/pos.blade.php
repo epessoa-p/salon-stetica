@@ -36,6 +36,8 @@
         'sellsOnCredit'    => $sellsOnCredit,
         'sellsCoupons'     => $sellsCoupons,
         'creditDays'       => (int) $setting->receivable_default_days,
+        // Regla de redondeo: de cuánto en cuánto se escriben los montos.
+        'amountStep'       => $setting->stepAttr(),
         'quoteId'          => old('quote_id', ($fromQuote['id'] ?? null)),
         'csrf'             => csrf_token(),
         'routes'           => [
@@ -189,7 +191,7 @@
                     <div class="d-flex gap-2 mt-2 align-items-center">
                         <div class="input-group input-group-sm">
                             <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                            <input type="number" id="pos-credit-input" class="form-control text-end no-uppercase" min="0" step="0.5" placeholder="Monto a usar">
+                            <input type="number" id="pos-credit-input" class="form-control text-end no-uppercase" min="0" step="0.01" placeholder="Monto a usar">
                         </div>
                         <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="credit-max">Usar todo</button>
                     </div>
@@ -202,7 +204,7 @@
                         <label class="pos-block-title mb-0" for="pos-tip"><i class="bi bi-heart"></i> Propina</label>
                         <div class="input-group input-group-sm" style="width: 140px;">
                             <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                            <input type="number" id="pos-tip" class="form-control text-end no-uppercase" min="0" step="0.5" value="0">
+                            <input type="number" id="pos-tip" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
                         </div>
                     </div>
                     <div class="form-text">Va íntegra al profesional principal; no es venta del salón.</div>
@@ -219,7 +221,7 @@
                             <label for="pos-received" class="small text-muted text-nowrap mb-0">Recibido</label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                                <input type="number" id="pos-received" class="form-control text-end no-uppercase" min="0" step="0.5">
+                                <input type="number" id="pos-received" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}">
                             </div>
                         </div>
                         <div class="pos-quick" id="pos-quick"></div>
@@ -235,7 +237,7 @@
                                 <label for="pos-down" class="small text-muted text-nowrap mb-0">Anticipo</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                                    <input type="number" id="pos-down" class="form-control text-end no-uppercase" min="0" step="0.5" value="0">
+                                    <input type="number" id="pos-down" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
                                 </div>
                                 <label for="pos-due" class="small text-muted text-nowrap mb-0">Vence en</label>
                                 <div class="input-group input-group-sm" style="max-width: 120px;">

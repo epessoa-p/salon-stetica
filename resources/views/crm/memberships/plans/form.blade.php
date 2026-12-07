@@ -38,8 +38,9 @@
                                 <label class="form-label">Precio <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">{{ $currency }}</span>
-                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="0.5" required value="{{ old('price', $plan->price ?? 0) }}">
+                                    <input type="number" name="price" id="f-price" class="form-control no-uppercase" min="0" step="{{ \App\Models\CompanySetting::current()->stepAttr() }}" required value="{{ old('price', $plan->price ?? 0) }}">
                                 </div>
+                                @include('components.step_hint')
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Vigencia <span class="text-danger">*</span></label>
@@ -68,7 +69,7 @@
                             <div class="col-md-4">
                                 <label class="form-label">Porcentaje</label>
                                 <div class="input-group">
-                                    <input type="number" name="discount_percent" id="f-pct" class="form-control no-uppercase" min="0" max="100" step="0.5" value="{{ old('discount_percent', $plan->discount_percent ?? 0) }}">
+                                    <input type="number" name="discount_percent" id="f-pct" class="form-control no-uppercase" min="0" max="100" step="0.01" value="{{ old('discount_percent', $plan->discount_percent ?? 0) }}">
                                     <span class="input-group-text">%</span>
                                 </div>
                                 <div class="form-text">0 = sin descuento.</div>

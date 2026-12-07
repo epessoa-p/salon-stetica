@@ -61,7 +61,8 @@
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Precio <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" min="0" name="price" class="form-control no-uppercase" value="{{ old('price', $product?->price ?? '0.00') }}" required>
+                        <input type="number" step="{{ \App\Models\CompanySetting::current()->stepAttr() }}" min="0" name="price" class="form-control no-uppercase" value="{{ old('price', $product?->price ?? '0.00') }}" required>
+                        @include('components.step_hint')
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">Stock mínimo</label>
