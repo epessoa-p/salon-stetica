@@ -57,7 +57,7 @@
                             @endif
                         </h6>
                         <form method="GET" class="d-flex gap-2">
-                            <select name="client_id" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width: 220px;">
+                            <select data-search name="client_id" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width: 220px;">
                                 <option value="">Todos los clientes</option>
                                 @foreach($clients as $c)
                                     <option value="{{ $c->id }}" @selected($client && $client->id === $c->id)>{{ $c->full_name }}</option>
@@ -117,7 +117,7 @@
                         <div class="card-body pt-2">
                             <form action="{{ route('loyalty.adjust') }}" method="POST">
                                 @csrf
-                                <select name="client_id" class="form-select form-select-sm mb-2" required>
+                                <select data-search name="client_id" class="form-select form-select-sm mb-2" required>
                                     <option value="">Cliente...</option>
                                     @foreach($clients as $c)
                                         <option value="{{ $c->id }}" @selected((old('client_id') ?? $client?->id) == $c->id)>{{ $c->full_name }}</option>

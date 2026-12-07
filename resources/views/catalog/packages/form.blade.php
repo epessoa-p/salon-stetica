@@ -112,7 +112,7 @@
 
 <template id="row-tpl">
     <div class="d-flex gap-2 mb-2 align-items-center pkg-row">
-        <select class="form-select form-select-sm" data-name="service_id">
+        <select data-search class="form-select form-select-sm" data-name="service_id">
             <option value="">Servicio...</option>
             @foreach($services as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
         </select>

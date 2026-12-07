@@ -19,7 +19,7 @@
         <form method="GET" class="card border-0 shadow-sm mb-4">
             <div class="card-body p-3">
                 <label class="form-label small mb-1">Empresa</label>
-                <select name="company_id" class="form-select" onchange="this.form.submit()" style="max-width: 420px;">
+                <select data-search name="company_id" class="form-select" onchange="this.form.submit()" style="max-width: 420px;">
                     <option value="">Seleccionar empresa...</option>
                     @foreach($companies as $c)
                         <option value="{{ $c->id }}" @selected($company && $company->id === $c->id)>{{ $c->name }}</option>

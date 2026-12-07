@@ -46,14 +46,14 @@
                 </div>
                 <div class="col-md-6" id="p-service-wrap">
                     <label class="form-label">Servicio</label>
-                    <select name="service_id" class="form-select">
+                    <select data-search name="service_id" class="form-select">
                         <option value="">Elegir…</option>
                         @foreach($services as $s)<option value="{{ $s->id }}" @selected((string) old('service_id', $promotion->service_id) === (string) $s->id)>{{ $s->name }}</option>@endforeach
                     </select>
                 </div>
                 <div class="col-md-6" id="p-category-wrap">
                     <label class="form-label">Categoría</label>
-                    <select name="service_category_id" class="form-select">
+                    <select data-search name="service_category_id" class="form-select">
                         <option value="">Elegir…</option>
                         @foreach($categories as $c)<option value="{{ $c->id }}" @selected((string) old('service_category_id', $promotion->service_category_id) === (string) $c->id)>{{ $c->name }}</option>@endforeach
                     </select>

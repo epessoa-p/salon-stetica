@@ -20,7 +20,7 @@
                 @csrf
                 <div class="mb-3">
                     <label class="form-label">Almacén <span class="text-danger">*</span></label>
-                    <select name="warehouse_id" id="mv-warehouse" class="form-select" required>
+                    <select data-search name="warehouse_id" id="mv-warehouse" class="form-select" required>
                         @foreach($warehouses as $w)
                             <option value="{{ $w->id }}" {{ (string) old('warehouse_id', $defaultWarehouse) === (string) $w->id ? 'selected' : '' }}>{{ $w->label() }}</option>
                         @endforeach
@@ -28,7 +28,7 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label">Producto <span class="text-danger">*</span></label>
-                    <select name="product_id" id="mv-product" class="form-select" required>
+                    <select data-search name="product_id" id="mv-product" class="form-select" required>
                         <option value="">Seleccionar producto</option>
                         @foreach($products as $p)
                             <option value="{{ $p->id }}" {{ (string) old('product_id', $selectedProduct) === (string) $p->id ? 'selected' : '' }}>

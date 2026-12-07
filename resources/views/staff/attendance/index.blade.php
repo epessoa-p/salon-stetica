@@ -96,7 +96,7 @@
                 <form method="GET" class="row g-2 align-items-end mb-3">
                     <div class="col-md-4">
                         <label class="form-label small mb-1">Profesional</label>
-                        <select name="personal_id" class="form-select form-select-sm" required>
+                        <select data-search name="personal_id" class="form-select form-select-sm" required>
                             <option value="">Seleccionar...</option>
                             @foreach($people as $p)<option value="{{ $p->id }}" @selected($selected && $selected->id === $p->id)>{{ $p->full_name }}</option>@endforeach
                         </select>

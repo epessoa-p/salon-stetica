@@ -24,7 +24,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small mb-1">Servicio</label>
-                <select name="service_id" class="form-select form-select-sm">
+                <select data-search name="service_id" class="form-select form-select-sm">
                     <option value="">—</option>
                     @foreach($photoServices as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
                 </select>

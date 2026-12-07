@@ -14,7 +14,7 @@
 <div class="row g-3 mb-3">
     <div class="col-md-5">
         <label for="country" class="form-label">País</label>
-        <select id="country" name="country" class="form-select @error('country') is-invalid @enderror" @if($editing) data-initial="{{ $initial['country'] ?? $country }}" data-label="País" @endif>
+        <select data-search id="country" name="country" class="form-select @error('country') is-invalid @enderror" @if($editing) data-initial="{{ $initial['country'] ?? $country }}" data-label="País" @endif>
             @foreach($countries as $code => $info)
                 <option value="{{ $code }}" data-currency="{{ $info[1] }}" data-tz="{{ $info[2] }}" @selected($country === $code)>{{ $info[0] }}</option>
             @endforeach
@@ -31,7 +31,7 @@
     </div>
     <div class="col-md-7">
         <label for="timezone" class="form-label">Zona horaria <span class="text-danger">*</span></label>
-        <select id="timezone" name="timezone" class="form-select @error('timezone') is-invalid @enderror" required @if($editing) data-initial="{{ $initial['timezone'] ?? $timezone }}" data-label="Zona horaria" @endif>
+        <select data-search id="timezone" name="timezone" class="form-select @error('timezone') is-invalid @enderror" required @if($editing) data-initial="{{ $initial['timezone'] ?? $timezone }}" data-label="Zona horaria" @endif>
             @foreach($timezones as $id => $label)
                 <option value="{{ $id }}" @selected($timezone === $id)>{{ $label }}</option>
             @endforeach

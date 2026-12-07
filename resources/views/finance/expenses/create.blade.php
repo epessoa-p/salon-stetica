@@ -25,7 +25,7 @@
                     @if($group === 'proveedor')
                         <div class="col-12">
                             <label class="form-label">Proveedor <span class="text-danger">*</span></label>
-                            <select name="supplier_id" class="form-select" required>
+                            <select data-search name="supplier_id" class="form-select" required>
                                 <option value="">Seleccionar...</option>
                                 @foreach($suppliers as $s)<option value="{{ $s->id }}" @selected((string) old('supplier_id') === (string) $s->id)>{{ $s->name }}</option>@endforeach
                             </select>
@@ -34,7 +34,7 @@
                     @elseif($group === 'personal')
                         <div class="col-12">
                             <label class="form-label">Personal <span class="text-danger">*</span></label>
-                            <select name="personal_id" class="form-select" required>
+                            <select data-search name="personal_id" class="form-select" required>
                                 <option value="">Seleccionar...</option>
                                 @foreach($people as $p)<option value="{{ $p->id }}" @selected((string) old('personal_id') === (string) $p->id)>{{ $p->full_name }}</option>@endforeach
                             </select>
@@ -47,7 +47,7 @@
                     @else
                         <div class="col-12">
                             <label class="form-label">{{ $group === 'basicos' ? 'Servicio' : (in_array($group, ['proveedor', 'personal'], true) ? 'Concepto' : 'Categoría') }} <span class="text-danger">*</span></label>
-                            <select name="expense_category_id" class="form-select" required>
+                            <select data-search name="expense_category_id" class="form-select" required>
                                 <option value="">Seleccionar...</option>
                                 @foreach($categories as $c)
                                     <option value="{{ $c->id }}" @selected((string) old('expense_category_id', $defaultCategory) === (string) $c->id)>{{ $c->name }}{{ $c->isAnnual() ? ' (anual)' : '' }}</option>

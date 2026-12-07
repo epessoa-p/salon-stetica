@@ -21,7 +21,7 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label">Proveedor <span class="text-danger">*</span></label>
-                        <select name="supplier_id" class="form-select" required>
+                        <select data-search name="supplier_id" class="form-select" required>
                             <option value="">Seleccionar proveedor</option>
                             @foreach($suppliers as $sup)<option value="{{ $sup->id }}" {{ (string) old('supplier_id') === (string) $sup->id ? 'selected' : '' }}>{{ $sup->name }}</option>@endforeach
                         </select>

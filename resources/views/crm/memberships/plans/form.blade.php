@@ -83,7 +83,7 @@
                             </div>
                             <div class="col-12" id="f-category-wrap">
                                 <label class="form-label">Categoría <span class="text-danger">*</span></label>
-                                <select name="service_category_id" id="f-category" class="form-select">
+                                <select data-search name="service_category_id" id="f-category" class="form-select">
                                     <option value="">Seleccionar...</option>
                                     @foreach($categories as $c)
                                         <option value="{{ $c->id }}" @selected(old('service_category_id', $plan->service_category_id) == $c->id)>{{ $c->name }}</option>
@@ -140,7 +140,7 @@
 
 <template id="session-row">
     <div class="d-flex gap-2 mb-2 align-items-center session-row">
-        <select class="form-select form-select-sm" data-name="service_id">
+        <select data-search class="form-select form-select-sm" data-name="service_id">
             <option value="">Servicio...</option>
             @foreach($services as $s)<option value="{{ $s->id }}">{{ $s->name }}</option>@endforeach
         </select>

@@ -20,7 +20,7 @@
                 <div class="row g-2 align-items-end">
                     <div class="col-md-6">
                         <label class="form-label">Profesional</label>
-                        <select name="personal_id" class="form-select" onchange="this.form.submit()">
+                        <select data-search name="personal_id" class="form-select" onchange="this.form.submit()">
                             <option value="">Todos</option>
                             @foreach($specialists as $sp)
                                 <option value="{{ $sp->id }}" @selected($personalId === $sp->id)>{{ $sp->full_name }}</option>

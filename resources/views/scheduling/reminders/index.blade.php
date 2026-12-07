@@ -30,7 +30,7 @@
             </div>
             <div>
                 <label class="form-label small mb-1">Plantilla</label>
-                <select name="template_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select data-search name="template_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     @foreach($templates as $t)<option value="{{ $t->id }}" @selected($templateId === $t->id)>{{ $t->name }}</option>@endforeach
                 </select>
             </div>

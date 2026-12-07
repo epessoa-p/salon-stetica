@@ -5,7 +5,7 @@
     @if(auth()->user()->is_super_admin && !$method->exists)
         <div class="col-md-6">
             <label class="form-label">Empresa <span class="text-danger">*</span></label>
-            <select name="company_id" class="form-select" required>
+            <select data-search name="company_id" class="form-select" required>
                 <option value="">Seleccionar...</option>
                 @foreach($companies as $c)
                     <option value="{{ $c->id }}" @selected(old('company_id') == $c->id)>{{ $c->name }}</option>

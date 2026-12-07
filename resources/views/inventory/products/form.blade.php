@@ -20,7 +20,7 @@
                     @if(!$product && $companies->count() > 1)
                         <div class="col-md-4">
                             <label class="form-label">Empresa <span class="text-danger">*</span></label>
-                            <select name="company_id" id="company_id" class="form-select" required>
+                            <select data-search name="company_id" id="company_id" class="form-select" required>
                                 <option value="">Seleccionar empresa</option>
                                 @foreach($companies as $company)<option value="{{ $company->id }}" {{ (string) old('company_id') === (string) $company->id ? 'selected' : '' }}>{{ $company->name }}</option>@endforeach
                             </select>
@@ -38,14 +38,14 @@
 
                     <div class="col-md-4">
                         <label class="form-label">Categoría</label>
-                        <select name="product_category_id" id="product_category_id" class="form-select" data-selected="{{ old('product_category_id', $product?->product_category_id) }}">
+                        <select data-search name="product_category_id" id="product_category_id" class="form-select" data-selected="{{ old('product_category_id', $product?->product_category_id) }}">
                             <option value="">Sin categoría</option>
                             @foreach($categories as $cat)<option value="{{ $cat->id }}" {{ (string) old('product_category_id', $product?->product_category_id) === (string) $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>@endforeach
                         </select>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Marca</label>
-                        <select name="brand_id" id="brand_id" class="form-select" data-selected="{{ old('brand_id', $product?->brand_id) }}">
+                        <select data-search name="brand_id" id="brand_id" class="form-select" data-selected="{{ old('brand_id', $product?->brand_id) }}">
                             <option value="">Sin marca</option>
                             @foreach($brands as $br)<option value="{{ $br->id }}" {{ (string) old('brand_id', $product?->brand_id) === (string) $br->id ? 'selected' : '' }}>{{ $br->name }}</option>@endforeach
                         </select>

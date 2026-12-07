@@ -26,13 +26,13 @@
             <input type="hidden" name="range" value="{{ $range }}">
             <div>
                 <label class="form-label small mb-1">Plantilla</label>
-                <select name="template_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select data-search name="template_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     @foreach($templates as $t)<option value="{{ $t->id }}" @selected($templateId === $t->id)>{{ $t->name }}</option>@endforeach
                 </select>
             </div>
             <div>
                 <label class="form-label small mb-1">Cupón de regalo ({cupon})</label>
-                <select name="coupon_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <select data-search name="coupon_id" class="form-select form-select-sm" onchange="this.form.submit()">
                     <option value="">Sin cupón</option>
                     @foreach($coupons as $c)<option value="{{ $c->id }}" @selected((string) $couponId === (string) $c->id)>{{ $c->code }} · {{ $c->valueLabel() }}</option>@endforeach
                 </select>

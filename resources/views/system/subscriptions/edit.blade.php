@@ -31,7 +31,7 @@
 
                 <div class="mb-3">
                     <label class="form-label">Plan <span class="text-danger">*</span></label>
-                    <select name="plan_id" class="form-select" required>
+                    <select data-search name="plan_id" class="form-select" required>
                         <option value="">Seleccionar plan...</option>
                         @foreach($plans as $plan)
                             <option value="{{ $plan->id }}" {{ (string) old('plan_id', $subscription?->plan_id) === (string) $plan->id ? 'selected' : '' }}>

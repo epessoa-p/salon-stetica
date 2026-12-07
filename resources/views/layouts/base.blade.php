@@ -292,7 +292,7 @@
         .gl-toast.show { opacity: 1; transform: none; }
         .gl-toast-ok i { color: #34d399; } .gl-toast-error i { color: #f87171; }
     </style>
-    @stack(styles)
+    @stack('styles')
 </head>
 <body>
     @yield('content')

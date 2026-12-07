@@ -50,14 +50,14 @@
                     </div>
                     <div class="col-md-6 d-none" id="who-supplier">
                         <label class="form-label">Proveedor</label>
-                        <select name="supplier_id" class="form-select">
+                        <select data-search name="supplier_id" class="form-select">
                             <option value="">Sin especificar</option>
                             @foreach($suppliers as $sup)<option value="{{ $sup->id }}" @selected((string) old('supplier_id') === (string) $sup->id)>{{ $sup->name }}</option>@endforeach
                         </select>
                     </div>
                     <div class="col-md-6 d-none" id="who-personal">
                         <label class="form-label">Personal</label>
-                        <select name="personal_id" class="form-select">
+                        <select data-search name="personal_id" class="form-select">
                             <option value="">Sin especificar</option>
                             @foreach($people as $p)<option value="{{ $p->id }}" @selected((string) old('personal_id') === (string) $p->id)>{{ $p->full_name }}</option>@endforeach
                         </select>

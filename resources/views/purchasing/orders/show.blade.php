@@ -21,7 +21,7 @@
                 <form action="{{ route('purchase-orders.receive', $order) }}" method="POST" class="d-flex gap-2" onsubmit="return confirm('¿Recibir la orden? Se sumará el stock de cada producto en el almacén elegido.')">
                     @csrf
                     @if($warehouses->count() > 1)
-                        <select name="warehouse_id" class="form-select" title="Almacén donde entra la mercadería">
+                        <select data-search name="warehouse_id" class="form-select" title="Almacén donde entra la mercadería">
                             @foreach($warehouses as $w)<option value="{{ $w->id }}" @selected($w->id === $defaultWarehouse)>{{ $w->label() }}</option>@endforeach
                         </select>
                     @endif
@@ -108,7 +108,7 @@
                 <p class="mb-3">Compra al contado por <strong>{{ number_format($order->total, 2) }}</strong>. Se suma el stock y se registra el gasto «Pago a proveedores».</p>
                 @if($warehouses->count() > 1)
                     <label class="form-label small mb-1">Almacén donde entra la mercadería</label>
-                    <select name="warehouse_id" class="form-select form-select-sm mb-2">
+                    <select data-search name="warehouse_id" class="form-select form-select-sm mb-2">
                         @foreach($warehouses as $w)<option value="{{ $w->id }}" @selected($w->id === $defaultWarehouse)>{{ $w->label() }}</option>@endforeach
                     </select>
                 @endif

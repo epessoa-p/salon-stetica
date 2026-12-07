@@ -89,12 +89,20 @@
             var mine = Array.prototype.map.call(el.options, function (o) { return o.value; }).sort().join('\u0001');
             return mine === Object.keys(ts.options).sort().join('\u0001');
         };
-        new MutationObserver(function (muts) {
+        // Tom Select también escribe en el <select> al sincronizar: lo que cambie mientras
+        // sincronizamos se descarta (takeRecords), si no sería un bucle.
+        var obs = new MutationObserver(function (muts) {
             if (!url && muts.some(function (m) { return m.type === 'childList'; }) && !sameOptions()) {
-                ts.clearOptions(); ts.sync();
+                var v = valueDesc.get.call(el);
+                ts.clear(true);
+                ts.clearOptions();
+                ts.sync();
+                if (v !== '' && ts.options[v]) ts.setValue(v, true);
             }
-            el.disabled ? ts.disable() : ts.enable();
-        }).observe(el, { childList: true, attributes: true, attributeFilter: ['disabled'] });
+            if (el.disabled !== ts.isDisabled) { el.disabled ? ts.disable() : ts.enable(); }
+            obs.takeRecords();
+        });
+        obs.observe(el, { childList: true, attributes: true, attributeFilter: ['disabled'] });
 
         Object.defineProperty(el, 'value', {
             configurable: true,

@@ -30,7 +30,7 @@
                 <div class="col-md-5">
                     <label class="form-label small">Se hicieron el servicio</label>
                     <div class="input-group input-group-sm">
-                        <select name="service_id" class="form-select">
+                        <select data-search name="service_id" class="form-select">
                             <option value="">Cualquiera</option>
                             @foreach($services as $s)<option value="{{ $s->id }}" @selected((string) ($filters['service_id'] ?? '') === (string) $s->id)>{{ $s->name }}</option>@endforeach
                         </select>
@@ -91,7 +91,7 @@
                     <textarea name="body" id="c-body" rows="5" class="form-control no-uppercase" maxlength="1000" required>{{ old('body', $body) }}</textarea>
                     <div class="form-text">Variables: {nombre}, {cliente}, {salon}, {cupon}, {descuento}.</div>
                     <label class="form-label small mt-2" for="c-coupon">Cupón ({cupon})</label>
-                    <select name="coupon_id" id="c-coupon" class="form-select form-select-sm">
+                    <select data-search name="coupon_id" id="c-coupon" class="form-select form-select-sm">
                         <option value="">Sin cupón</option>
                         @foreach($coupons as $c)<option value="{{ $c->id }}" data-code="{{ $c->code }}" data-value="{{ $c->valueLabel() }}" @selected((string) old('coupon_id', $couponId) === (string) $c->id)>{{ $c->code }} · {{ $c->valueLabel() }}</option>@endforeach
                     </select>

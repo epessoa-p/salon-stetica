@@ -21,7 +21,7 @@
                 <div class="row g-3 align-items-end">
                     <div class="col-md-5">
                         <label class="form-label">Desde <span class="text-danger">*</span></label>
-                        <select name="from_warehouse_id" id="tr-from" class="form-select" required>
+                        <select data-search name="from_warehouse_id" id="tr-from" class="form-select" required>
                             @foreach($warehouses as $w)
                                 <option value="{{ $w->id }}" @selected((string) old('from_warehouse_id', $defaultFrom) === (string) $w->id)>{{ $w->label() }}</option>
                             @endforeach
@@ -30,7 +30,7 @@
                     <div class="col-md-2 text-center pb-2"><i class="bi bi-arrow-right fs-4 text-muted"></i></div>
                     <div class="col-md-5">
                         <label class="form-label">Hacia <span class="text-danger">*</span></label>
-                        <select name="to_warehouse_id" id="tr-to" class="form-select" required>
+                        <select data-search name="to_warehouse_id" id="tr-to" class="form-select" required>
                             <option value="">Seleccionar destino</option>
                             @foreach($warehouses as $w)
                                 <option value="{{ $w->id }}" @selected((string) old('to_warehouse_id') === (string) $w->id)>{{ $w->label() }}</option>

@@ -21,7 +21,7 @@
                 <form method="GET" action="{{ route('settings.edit') }}" class="row g-2 align-items-end">
                     <div class="col-md-8">
                         <label class="form-label small mb-1">Empresa a configurar</label>
-                        <select name="company_id" class="form-select" onchange="this.form.submit()">
+                        <select data-search name="company_id" class="form-select" onchange="this.form.submit()">
                             <option value="">Seleccionar empresa...</option>
                             @foreach($companies as $c)
                                 <option value="{{ $c->id }}" @selected($company && $company->id === $c->id)>{{ $c->name }}</option>
@@ -51,7 +51,7 @@
                         <div class="row g-3">
                             <div class="col-md-5">
                                 <label class="form-label small">País</label>
-                                <select name="country" id="country" class="form-select" @disabled($regionLocked)>
+                                <select data-search name="country" id="country" class="form-select" @disabled($regionLocked)>
                                     @foreach($countries as $code => $info)
                                         <option value="{{ $code }}" data-currency="{{ $info[1] }}" data-tz="{{ $info[2] }}" @selected(old('country', $setting->country) === $code)>{{ $info[0] }}</option>
                                     @endforeach
@@ -60,7 +60,7 @@
                             </div>
                             <div class="col-md-7">
                                 <label class="form-label small">Zona horaria</label>
-                                <select name="timezone" id="timezone" class="form-select" @disabled($regionLocked)>
+                                <select data-search name="timezone" id="timezone" class="form-select" @disabled($regionLocked)>
                                     @foreach($timezones as $id => $label)
                                         <option value="{{ $id }}" @selected(old('timezone', $setting->timezoneName()) === $id)>{{ $label }}</option>
                                     @endforeach

@@ -22,7 +22,7 @@
                     @if(!$service && $companies->count() > 1)
                         <div class="col-md-4">
                             <label class="form-label">Empresa <span class="text-danger">*</span></label>
-                            <select name="company_id" id="company_id" class="form-select" required>
+                            <select data-search name="company_id" id="company_id" class="form-select" required>
                                 <option value="">Seleccionar empresa</option>
                                 @foreach($companies as $company)
                                     <option value="{{ $company->id }}" {{ (string) old('company_id') === (string) $company->id ? 'selected' : '' }}>{{ $company->name }}</option>
@@ -36,15 +36,31 @@
                         <input type="text" name="name" class="form-control" value="{{ old('name', $service?->name) }}" required placeholder="Ej: Corte de cabello">
                     </div>
 
+                    @php
+                        $canQuickCategory = auth()->user()->hasPermissionInCompany('service-categories.create', auth()->user()->getCurrentCompany());
+                        $pickCompany = !$service && $companies->count() > 1;
+                    @endphp
                     <div class="col-md-5">
-                        <label class="form-label">Categoría</label>
-                        <select name="service_category_id" id="service_category_id" class="form-select"
+                        <div class="d-flex justify-content-between align-items-baseline">
+                            <label class="form-label" for="service_category_id">Categoría</label>
+                            @if($canQuickCategory)
+                                <a href="#" class="gl-quick-link" data-quick-open="#qc-category" data-for="#service_category_id"><i class="bi bi-plus-circle"></i> Nueva categoría</a>
+                            @endif
+                        </div>
+                        <select name="service_category_id" id="service_category_id" class="form-select" data-search
+                                @if($canQuickCategory) data-quick="#qc-category" @endif
                                 data-selected="{{ old('service_category_id', $service?->service_category_id) }}">
                             <option value="">{{ (!$service && $companies->count() > 1 && $categories->isEmpty()) ? 'Selecciona primero una empresa' : 'Sin categoría' }}</option>
                             @foreach($categories as $cat)
                                 <option value="{{ $cat->id }}" {{ (string) old('service_category_id', $service?->service_category_id) === (string) $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
                             @endforeach
                         </select>
+                        @if($canQuickCategory)
+                            @include('components.quick_category', [
+                                'id' => 'qc-category', 'url' => route('service-categories.store'), 'for' => '#service_category_id',
+                                'companyFrom' => $pickCompany ? '#company_id' : null, 'companyId' => $service?->company_id,
+                            ])
+                        @endif
                     </div>
 
                     <div class="col-md-4">

@@ -51,7 +51,7 @@
 
             <div class="form-group mb-3">
                 <label for="plan_id" class="form-label">Plan de suscripción</label>
-                <select id="plan_id" name="plan_id" class="form-select @error('plan_id') is-invalid @enderror">
+                <select data-search id="plan_id" name="plan_id" class="form-select @error('plan_id') is-invalid @enderror">
                     <option value="">Sin plan (asignar después)</option>
                     @foreach($plans as $plan)
                         <option value="{{ $plan->id }}" {{ (string) old('plan_id') === (string) $plan->id ? 'selected' : '' }}>

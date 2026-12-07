@@ -25,7 +25,7 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label class="form-label">A quién</label>
-                        <select name="personal_id" class="form-select">
+                        <select data-search name="personal_id" class="form-select">
                             <option value="">Todo el equipo</option>
                             @foreach($specialists as $sp)
                                 <option value="{{ $sp->id }}" @selected(old('personal_id', $rule->personal_id) == $sp->id)>{{ $sp->full_name }}</option>
@@ -47,7 +47,7 @@
 
                     <div class="col-md-6 target target-service">
                         <label class="form-label">Servicio <span class="text-danger">*</span></label>
-                        <select name="service_id" class="form-select">
+                        <select data-search name="service_id" class="form-select">
                             <option value="">Seleccionar...</option>
                             @foreach($services as $s)
                                 <option value="{{ $s->id }}" @selected(old('service_id', $rule->service_id) == $s->id)>{{ $s->name }}</option>
@@ -57,7 +57,7 @@
 
                     <div class="col-md-6 target target-category">
                         <label class="form-label">Categoría <span class="text-danger">*</span></label>
-                        <select name="service_category_id" class="form-select">
+                        <select data-search name="service_category_id" class="form-select">
                             <option value="">Seleccionar...</option>
                             @foreach($categories as $c)
                                 <option value="{{ $c->id }}" @selected(old('service_category_id', $rule->service_category_id) == $c->id)>{{ $c->name }}</option>

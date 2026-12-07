@@ -21,7 +21,7 @@
                     @if(!$category && $companies->count() > 1)
                         <div class="col-md-5">
                             <label class="form-label">Empresa <span class="text-danger">*</span></label>
-                            <select name="company_id" class="form-select" required>
+                            <select data-search name="company_id" class="form-select" required>
                                 <option value="">Seleccionar empresa</option>
                                 @foreach($companies as $company)
                                     <option value="{{ $company->id }}" {{ (string) old('company_id') === (string) $company->id ? 'selected' : '' }}>{{ $company->name }}</option>
