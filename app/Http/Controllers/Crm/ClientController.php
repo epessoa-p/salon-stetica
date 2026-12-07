@@ -58,14 +58,24 @@ class ClientController extends Controller
             $validated = $this->validateData($request);
 
             if (!$companyId) {
-                return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
+                throw \Illuminate\Validation\ValidationException::withMessages(['company_id' => 'Debes seleccionar una empresa.']);
             }
 
             $validated['company_id'] = $companyId;
             $validated['created_by'] = auth()->id();
             $validated['active'] = $request->boolean('active', true);
 
-            Client::create($validated);
+            $client = Client::create($validated);
+
+            // Alta rápida desde otro formulario (p. ej. Nueva cita): queda elegido allí.
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'id'      => $client->id,
+                    'text'    => $client->full_name,
+                    'sub'     => \App\Http\Controllers\Scheduling\AppointmentController::clientSub($client),
+                    'message' => 'Cliente registrado.',
+                ], 201);
+            }
 
             return redirect()->route('clients.index')->with('success', 'Cliente registrado exitosamente.');
         } catch (\Illuminate\Validation\ValidationException $e) {

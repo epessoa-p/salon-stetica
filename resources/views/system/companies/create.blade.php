@@ -67,7 +67,7 @@
                 'country'  => old('country', 'BO'),
                 'timezone' => old('timezone', 'America/La_Paz'),
                 'currency' => old('currency', 'BOB'),
-                'symbol'   => old('currency_symbol', $currencies[old('currency', 'BOB')][1] ?? 'Bs'),
+                'symbol'   => old('currency_symbol', $currencies[old('currency', 'BOB')][1] ?? ''),
                 'extraCurrencies' => old('extra_currencies', []),
             ])
 

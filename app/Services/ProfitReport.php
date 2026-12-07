@@ -142,7 +142,7 @@ class ProfitReport
             'service_rank' => $this->scope === 'productos' ? null : $this->rank($ranks['servicios']),
             'sales'       => array_slice($rows, 0, 50),
             'sales_count' => count($rows),
-            'note'        => 'El costo usa el costo actual de cada producto. La ganancia descuenta el costo de los productos y las comisiones.',
+            'note'        => 'Cuenta lo vendido en el período, aunque se cobre después (ventas a crédito). El costo usa el costo actual de cada producto y la ganancia descuenta el costo de los productos y las comisiones. El dinero que de verdad entró y salió está en Finanzas.',
         ];
     }
 

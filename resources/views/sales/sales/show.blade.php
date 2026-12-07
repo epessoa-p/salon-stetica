@@ -225,7 +225,7 @@
     @if(count($ticketPays) > 1 || collect($ticketPays)->contains(fn ($p) => $p['currency']))
         @foreach($ticketPays as $p)
             <div class="t-row"><span>{{ $p['kind'] === 'vuelto' ? 'Vuelto · ' : '' }}{{ $p['method'] }}</span><span>{{ $p['symbol'] }} {{ number_format($p['amount'], 2) }}</span></div>
-            @if($p['currency'])<div class="t-row"><span>&nbsp;&nbsp;{{ $p['rate_label'] }}</span><span>= {{ number_format($p['base'], 2) }}</span></div>@endif
+            @if($p['currency'])<div class="t-row"><span>&nbsp;&nbsp;{{ $p['rate_label'] }}</span><span>= {{ $setting->money($p['base']) }}</span></div>@endif
         @endforeach
     @else
         <div>Pago: {{ \App\Models\PaymentMethod::label($sale->payment_method) }}</div>

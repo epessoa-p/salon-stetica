@@ -7,6 +7,7 @@
     <link rel="icon" type="image/png" href="{{ asset('images/brand/favicon.png') }}">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">
     <style>
         :root {
             --primary-color: #0d6efd;
@@ -269,14 +270,37 @@
         textarea:not(.no-uppercase) {
             text-transform: uppercase;
         }
+        /* Selects con búsqueda (Tom Select) con los colores de Glamora. */
+        .ts-wrapper.form-select { padding: 0; }
+        .ts-wrapper .ts-control { border-radius: .375rem; min-height: 38px; }
+        .ts-wrapper.focus .ts-control { border-color: #d6a3c1; box-shadow: 0 0 0 .2rem rgba(168,85,133,.18); }
+        .ts-wrapper.is-invalid .ts-control { border-color: #dc3545; }
+        .ts-wrapper.form-select-sm .ts-control { min-height: 31px; font-size: .875rem; }
+        .ts-dropdown { border-color: #ecd7e3; border-radius: .5rem; box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 1080; }
+        .ts-dropdown .active { background: #faf0f6; color: #7d3a62; }
+        .ts-dropdown .selected { background: #A85585; color: #fff; }
+        .ts-dropdown .selected .ts-sub { color: rgba(255,255,255,.8); }
+        .ts-dropdown .ts-sub { font-size: .78rem; color: #6b7280; }
+        .ts-dropdown .create { color: #A85585; font-weight: 600; }
+        .ts-dropdown .no-results, .ts-dropdown .ts-loading { padding: .5rem .75rem; color: #6b7280; font-size: .875rem; }
+        /* Caja de alta rápida. */
+        .gl-quick { border: 1px dashed #d6a3c1; background: #fdf8fb; border-radius: .6rem; padding: .75rem; margin-top: .5rem; }
+        .gl-quick-title { font-size: .85rem; font-weight: 600; color: #A85585; margin-bottom: .5rem; }
+        .gl-quick-link { font-size: .8rem; text-decoration: none; color: #A85585; }
+        .gl-toast { position: fixed; right: 1rem; bottom: 1rem; z-index: 2000; background: #1f2937; color: #fff; padding: .6rem 1rem; border-radius: .6rem;
+                    box-shadow: 0 6px 20px rgba(0,0,0,.2); opacity: 0; transform: translateY(10px); transition: all .25s; font-size: .9rem; }
+        .gl-toast.show { opacity: 1; transform: none; }
+        .gl-toast-ok i { color: #34d399; } .gl-toast-error i { color: #f87171; }
     </style>
-    @stack('styles')
+    @stack(styles)
 </head>
 <body>
     @yield('content')
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
+    <script src="{{ asset('js/glamora-select.js') }}?v={{ @filemtime(public_path('js/glamora-select.js')) }}"></script>
 
     <script>
         // Convierte a MAYÚSCULAS los campos de texto al escribir.

@@ -42,7 +42,7 @@
                                     <td>{{ $sale->clientDisplay() }}</td>
                                     <td>{{ \App\Models\PaymentMethod::label($sale->payment_method) }}</td>
                                     <td class="text-end fw-semibold">
-                                        {{ number_format($sale->total, 2) }}
+                                        {{ \App\Models\CompanySetting::current()->money($sale->total) }}
                                         @if((float) $sale->returned_total > 0)<div class="small text-warning-emphasis fw-normal">−{{ number_format($sale->returned_total, 2) }} devuelto</div>@endif
                                     </td>
                                     <td class="text-center">

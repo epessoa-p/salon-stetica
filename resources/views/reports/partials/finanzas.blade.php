@@ -26,7 +26,7 @@
 <p class="small text-muted mb-3"><i class="bi bi-calendar3"></i> {{ $range }}</p>
 
 <ul class="nav nav-pills mb-3">
-    @foreach(['resultados' => ['Resultados', 'bi-clipboard-data'], 'movimientos' => ['Movimientos', 'bi-arrow-left-right'], 'cierres' => ['Cierres', 'bi-lock']] as $key => [$label, $icon])
+    @foreach(['resultados' => ['Resultados', 'bi-clipboard-data'], 'movimientos' => ['Movimientos', 'bi-arrow-left-right'], 'cierres' => ['Cierres', 'bi-lock'], 'monedas' => ['Por moneda', 'bi-currency-exchange']] as $key => [$label, $icon])
         <li class="nav-item"><a class="nav-link {{ $tab === $key ? 'active' : '' }}" href="{{ $link(['tab' => $key]) }}"><i class="bi {{ $icon }}"></i> {{ $label }}</a></li>
     @endforeach
 </ul>
@@ -163,6 +163,9 @@
             @endforeach
         </ul></div>
     @endforeach
+
+@elseif($tab === 'monedas')
+    @include('reports.partials.monedas')
 
 @else
     @if(empty($finance['sessions']))

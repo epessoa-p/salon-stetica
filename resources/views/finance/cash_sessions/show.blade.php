@@ -36,16 +36,16 @@
     {{-- Resumen --}}
     <div class="row g-3 mb-4">
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">Apertura</div><div class="fw-bold fs-5">{{ number_format($session->opening_amount, 2) }}</div>
+            <div class="text-muted small">Apertura</div><div class="fw-bold fs-5">{{ $setting->money($session->opening_amount) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">{{ $legacy ? 'Ingresos' : 'Ingresos en efectivo' }}</div><div class="fw-bold fs-5 text-success">+{{ number_format($ingresos, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Ingresos' : 'Ingresos en efectivo' }}</div><div class="fw-bold fs-5 text-success">+{{ $setting->money($ingresos) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">{{ $legacy ? 'Egresos' : 'Egresos en efectivo' }}</div><div class="fw-bold fs-5 text-danger">-{{ number_format($egresos, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Egresos' : 'Egresos en efectivo' }}</div><div class="fw-bold fs-5 text-danger">-{{ $setting->money($egresos) }}</div>
         </div></div></div>
         <div class="col-md-3"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-            <div class="text-muted small">{{ $legacy ? 'Saldo esperado' : 'Efectivo esperado' }}</div><div class="fw-bold fs-5">{{ number_format($expected, 2) }}</div>
+            <div class="text-muted small">{{ $legacy ? 'Saldo esperado' : 'Efectivo esperado' }}</div><div class="fw-bold fs-5">{{ $setting->money($expected) }}</div>
         </div></div></div>
     </div>
 
@@ -87,10 +87,10 @@
                     <thead><tr><th>Forma</th><th class="text-end">Ingresos</th><th class="text-end">Egresos</th><th class="text-end">Neto</th></tr></thead>
                     <tbody>
                         @foreach($others as $o)
-                            <tr><td>{{ $o['method'] }}@if(!empty($o['account']))<span class="text-muted small"> → {{ $o['account'] }}</span>@endif</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ number_format($o['net'], 2) }}@if(!empty($o['fx']))<div class="small text-muted fw-normal">{{ $o['fx']['symbol'] }} {{ number_format($o['fx']['net'], 2) }}</div>@endif</td></tr>
+                            <tr><td>{{ $o['method'] }}@if(!empty($o['account']))<span class="text-muted small"> → {{ $o['account'] }}</span>@endif</td><td class="text-end text-success">{{ number_format($o['in'], 2) }}</td><td class="text-end text-danger">{{ number_format($o['out'], 2) }}</td><td class="text-end fw-semibold">{{ $setting->money($o['net']) }}@if(!empty($o['fx']))<div class="small text-muted fw-normal">{{ $o['fx']['symbol'] }} {{ number_format($o['fx']['net'], 2) }}</div>@endif</td></tr>
                         @endforeach
                     </tbody>
-                    <tfoot><tr><th>Total</th><th></th><th></th><th class="text-end">{{ number_format(array_sum(array_column($others, 'net')), 2) }}</th></tr></tfoot>
+                    <tfoot><tr><th>Total</th><th></th><th></th><th class="text-end">{{ $setting->money(array_sum(array_column($others, 'net'))) }}</th></tr></tfoot>
                 </table>
             </div>
         </div>
@@ -98,9 +98,9 @@
 
     @if($session->status === 'closed')
         <div class="alert {{ abs($session->difference) < 0.01 ? 'alert-success' : 'alert-warning' }}">
-            <strong>Arqueo:</strong> Contado {{ number_format($session->closing_amount, 2) }} ·
-            Esperado {{ number_format($session->expected_amount, 2) }} ·
-            Diferencia <strong>{{ number_format($session->difference, 2) }}</strong>
+            <strong>Arqueo:</strong> Contado {{ $setting->money($session->closing_amount) }} ·
+            Esperado {{ $setting->money($session->expected_amount) }} ·
+            Diferencia <strong>{{ $setting->money($session->difference) }}</strong>
             {{ abs($session->difference) < 0.01 ? '(cuadra)' : ($session->difference < 0 ? '(faltante)' : '(sobrante)') }}
             @if($legacy)<div class="small mt-1">Cerrada antes de contar solo el efectivo: el esperado incluye todas las formas de pago.</div>@endif
             @if(!empty($session->closing_count))
@@ -124,7 +124,7 @@
                                         <td class="ps-3">{{ $m->concept }}<br><small class="text-muted">{{ $m->created_at->format('d/m H:i') }}</small></td>
                                         <td>{{ \App\Models\PaymentMethod::label($m->payment_method) }}</td>
                                         <td class="text-end pe-3 fw-semibold {{ $m->type === 'ingreso' ? 'text-success' : 'text-danger' }}">
-                                            {{ $m->type === 'ingreso' ? '+' : '-' }}{{ number_format($m->amount, 2) }}
+                                            {{ $m->type === 'ingreso' ? '+' : '-' }}{{ $setting->money($m->amount) }}
                                             @if($m->fx_currency)<div class="small text-muted fw-normal">{{ $setting->symbolFor($m->fx_currency) }} {{ number_format((float) $m->fx_amount, 2) }}</div>@endif
                                         </td>
                                     </tr>
@@ -180,7 +180,7 @@
                         <form action="{{ route('cash-sessions.close', $session) }}" method="POST" onsubmit="return confirm('¿Cerrar la caja? Esta acción no se puede deshacer.')">
                             @csrf
                             <div class="mb-2">
-                                <div class="small text-muted mb-1">Efectivo esperado: <strong>{{ number_format($expected, 2) }}</strong></div>
+                                <div class="small text-muted mb-1">Efectivo esperado: <strong>{{ $setting->money($expected) }}</strong></div>
                                 @if($byCount)
                                     <label class="form-label small">Cuenta los billetes y monedas</label>
                                     <table class="table table-sm align-middle mb-1" id="cash-count">

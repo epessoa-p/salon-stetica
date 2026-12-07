@@ -122,11 +122,44 @@ class AppointmentController extends Controller
             return redirect()->route('appointments.index');
         }
 
-        return view('scheduling.appointments.create', array_merge($this->formData(), [
+        $data = array_merge($this->formData(), [
             'appointment' => null,
             'prefillDate' => $request->input('date'),
+            'prefillTime' => $request->input('time'),
             'prefillBranch' => BranchFilter::current($request, $this->companyId()),
-        ]));
+        ]);
+
+        // Modal de «Nueva cita» (Citas, Calendario): solo el formulario, sin el layout.
+        if ($request->boolean('modal')) {
+            return view('scheduling.appointments._modal_form', $data);
+        }
+
+        return view('scheduling.appointments.create', $data);
+    }
+
+    /**
+     * Clientes para el buscador del formulario de cita: por nombre, teléfono o
+     * documento. Sin texto, los primeros 30 por nombre.
+     */
+    public function clientLookup(Request $request)
+    {
+        $companyId = $this->companyId();
+        if (!$companyId) {
+            return response()->json([]);
+        }
+        $q = trim((string) $request->input('q'));
+
+        return response()->json(Client::where('company_id', $companyId)->where('active', true)
+            ->when($q !== '', fn ($w) => $w->where(fn ($s) => $s->where('full_name', 'like', "%{$q}%")
+                ->orWhere('phone', 'like', "%{$q}%")->orWhere('id_number', 'like', "%{$q}%")))
+            ->orderBy('full_name')->limit(30)->get(['id', 'full_name', 'phone', 'id_number'])
+            ->map(fn ($c) => ['value' => (string) $c->id, 'text' => $c->full_name, 'sub' => self::clientSub($c)])->values());
+    }
+
+    /** «Tel. 7000000 · CI 123» para distinguir clientes con el mismo nombre. */
+    public static function clientSub($c): string
+    {
+        return collect([$c->phone ? 'Tel. ' . $c->phone : null, $c->id_number ? 'CI ' . $c->id_number : null])->filter()->implode(' · ');
     }
 
     public function store(Request $request)
@@ -141,13 +174,20 @@ class AppointmentController extends Controller
             $validated['company_id'] = $companyId;
             $validated['created_by'] = auth()->id();
 
-            Appointment::create($validated);
+            $appointment = Appointment::create($validated);
+
+            if ($request->expectsJson()) {
+                return response()->json(['id' => $appointment->id, 'message' => 'Cita registrada.'], 201);
+            }
 
             return redirect()->route('appointments.index')->with('success', 'Cita registrada exitosamente.');
         } catch (\Illuminate\Validation\ValidationException $e) {
             throw $e;
         } catch (\Throwable $e) {
             Log::error('Error al crear cita', ['message' => $e->getMessage()]);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'No fue posible registrar la cita.'], 500);
+            }
             return back()->withInput()->withErrors(['error' => 'No fue posible registrar la cita.']);
         }
     }
@@ -218,8 +258,13 @@ class AppointmentController extends Controller
     {
         $companyId = $this->companyId();
 
+        $user = auth()->user();
+        $company = $user->getCurrentCompany();
+
         return [
-            'clients' => Client::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(),
+            // Los clientes se buscan en el servidor (clientLookup): no se carga la lista entera.
+            'canQuickClient' => $company && $user->hasPermissionInCompany('clients.create', $company)
+                && ($user->is_super_admin || $company->planAllows('crm')),
             'services' => Service::where('company_id', $companyId)->where('active', true)->orderBy('name')->get(),
             'specialists' => Personal::where('company_id', $companyId)->where('active', true)->orderBy('full_name')->get(),
             'branches' => Branch::where('company_id', $companyId)->where('active', true)

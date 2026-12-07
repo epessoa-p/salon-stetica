@@ -35,14 +35,19 @@ class ServiceCategoryController extends Controller
         $validated = $this->validateData($request);
 
         if (!$companyId) {
-            return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['company_id' => 'Debes seleccionar una empresa.']);
         }
 
         $validated['company_id'] = $companyId;
         $validated['created_by'] = auth()->id();
         $validated['active'] = $request->boolean('active', true);
 
-        ServiceCategory::create($validated);
+        $category = ServiceCategory::create($validated);
+
+        // Alta rápida desde «Nuevo servicio»: queda elegida allí.
+        if ($request->expectsJson()) {
+            return response()->json(['id' => $category->id, 'text' => $category->name, 'message' => 'Categoría creada.'], 201);
+        }
 
         return redirect()->route('service-categories.index')->with('success', 'Categoría creada exitosamente.');
     }

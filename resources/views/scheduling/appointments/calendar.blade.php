@@ -11,7 +11,7 @@
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('appointments.index') }}" class="btn btn-outline-primary"><i class="bi bi-list-ul"></i> Lista</a>
-            <a href="{{ route('appointments.create') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i> Nueva Cita</a>
+            <a href="{{ route('appointments.create') }}" class="btn btn-primary" data-appointment-modal><i class="bi bi-plus-circle"></i> Nueva Cita</a>
         </div>
     </div>
 
@@ -51,6 +51,9 @@
         </div>
     @endif
 </div>
+@if(!$noCompany && auth()->user()->hasPermissionInCompany('appointments.create', auth()->user()->getCurrentCompany()))
+    @include('scheduling.appointments._modal')
+@endif
 @endsection
 
 @if(!$noCompany)
@@ -90,7 +93,11 @@
             ],
             eventDisplay: 'block',
             dateClick: function (info) {
-                window.location = '{{ route('appointments.create') }}?date=' + info.dateStr.slice(0, 10) + (person.value ? '&personal_id=' + person.value : '');
+                // Nueva cita en un modal, con el día (y la hora, en la vista semanal o diaria) ya puestos.
+                var opts = { date: info.dateStr.slice(0, 10), time: info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '', personal_id: person.value };
+                if (!(window.GlAppointment && GlAppointment.open(opts))) {
+                    window.location = '{{ route('appointments.create') }}?date=' + opts.date + (person.value ? '&personal_id=' + person.value : '');
+                }
             },
             eventClick: function (info) {
                 if (info.event.url) {
@@ -100,6 +107,7 @@
             }
         });
         calendar.render();
+        document.addEventListener('appointment:saved', function () { calendar.refetchEvents(); });
 
         function onPerson() {
             document.getElementById('cal-schedule-legend').classList.toggle('d-none', !person.value);

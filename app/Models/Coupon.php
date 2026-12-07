@@ -56,12 +56,12 @@ class Coupon extends Model
             ->when($clientId, fn ($q) => $q->where('client_id', $clientId))->count();
     }
 
-    /** «15 %» o «Bs 20.00» */
+    /** «15 %» o «$ 20.00» (símbolo de la empresa) */
     public function valueLabel(?string $currency = null): string
     {
         return $this->discount_type === 'percent'
             ? rtrim(rtrim(number_format((float) $this->value, 2), '0'), '.') . ' %'
-            : ($currency ?? 'Bs') . ' ' . number_format((float) $this->value, 2);
+            : ($currency ?? \App\Models\CompanySetting::current($this->company_id)->symbolFor(null)) . ' ' . number_format((float) $this->value, 2);
     }
 
     public function state(?int $uses = null): string

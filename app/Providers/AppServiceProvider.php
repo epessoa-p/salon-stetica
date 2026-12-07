@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Support\Tenancy;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -23,6 +24,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Paginación propia: en español, Bootstrap y colores de Glamora.
+        Paginator::defaultView('vendor.pagination.glamora');
+        Paginator::defaultSimpleView('vendor.pagination.glamora-simple');
+
         // La sesión puede seguir viva tras salir: sin esto, quien entre después
         // con otra cuenta chocaría con la huella de contraseña de la anterior.
         Event::listen(Logout::class, function () {

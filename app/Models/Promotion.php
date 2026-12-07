@@ -93,7 +93,7 @@ class Promotion extends Model
     {
         return $this->discount_type === 'percent'
             ? rtrim(rtrim(number_format((float) $this->value, 2), '0'), '.') . ' %'
-            : ($currency ?? 'Bs') . ' ' . number_format((float) $this->value, 2) . ' c/u';
+            : ($currency ?? \App\Models\CompanySetting::current($this->company_id)->symbolFor(null)) . ' ' . number_format((float) $this->value, 2) . ' c/u';
     }
 
     public function scheduleLabel(): string

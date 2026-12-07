@@ -62,7 +62,7 @@ class PublicCatalog
         return [
             'company'   => $company,
             'settings'  => $settings,
-            'currency'  => $settings->currency_symbol ?: 'Bs',
+            'currency'  => $settings->symbolFor(null),
             'url'       => $settings->catalogUrl(),
             'whatsapp'  => $settings->catalogWhatsappNumber(),
             'message'   => $settings->catalog_message,

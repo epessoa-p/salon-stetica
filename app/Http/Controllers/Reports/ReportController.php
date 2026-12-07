@@ -36,8 +36,13 @@ class ReportController extends Controller
         }
 
         $available = $this->availableFor($user, $company);
+        // En la web, «Análisis» ya está dentro de Ventas, Servicios y Personal (gráficos
+        // comparativos); en la app es su pantalla de gráficos. Enlaces viejos: Análisis → Ventas,
+        // Caja → Finanzas si la ve (tiene lo mismo: resultados, movimientos, cuentas y cierres).
+        unset($available['analisis']);
 
         $type = $request->input('type');
+        $type = ['analisis' => 'ventas', 'caja' => isset($available['finanzas']) ? 'finanzas' : 'caja'][$type] ?? $type;
         if (!$type || !isset($available[$type])) {
             $type = array_key_first($available);
         }
@@ -112,6 +117,8 @@ class ReportController extends Controller
         // Con la sucursal fija no se ofrecen los reportes que son de todo el salón.
         $locked = \App\Support\BranchFilter::locked($company->id) !== null;
 
+        $finance = !$locked && $can('finance', 'cash.view') && $can('finance', 'accounts.view');
+
         return array_filter([
             'ventas'     => $can('sales', 'sales.view') ? 'Ventas' : null,
             'servicios'  => $can('catalog', 'services.view') ? 'Servicios' : null,
@@ -119,10 +126,12 @@ class ReportController extends Controller
             'inventario' => $can('inventory', 'stock.view') ? 'Inventario' : null,
             'compras'    => !$locked && $can('purchasing', 'purchases.view') ? 'Compras' : null,
             'personal'   => $can('sales', 'sales.view') && ($user->is_super_admin || $user->hasPermissionInCompany('personal.view', $company)) ? 'Personal' : null,
-            'caja'       => $can('finance', 'cash.view') ? 'Caja' : null,
+            // «Caja» repite lo de Finanzas: solo se ofrece a quien no ve Finanzas (p. ej. un cajero).
+            'caja'       => !$finance && $can('finance', 'cash.view') ? 'Caja' : null,
+            // «Análisis» solo lo usa la app (gráficos); en la web va dentro de Ventas.
             'analisis'   => $can('sales', 'sales.view') ? 'Análisis' : null,
             'ganancias'  => $can('sales', 'sales.view') && $can('finance', 'cash.view') ? 'Ganancias' : null,
-            'finanzas'   => !$locked && $can('finance', 'cash.view') && $can('finance', 'accounts.view') ? 'Finanzas' : null,
+            'finanzas'   => $finance ? 'Finanzas' : null,
         ]);
     }
 
@@ -144,7 +153,6 @@ class ReportController extends Controller
             'caja'       => $this->caja($from, $to, $companyId),
             'ganancias'  => $this->profitTables($from, $to, $companyId),
             'finanzas'   => $this->financeTables($from, $to, $companyId),
-            'analisis'   => $this->analisis($from, $to),
             default      => [],
         };
 
@@ -165,7 +173,6 @@ class ReportController extends Controller
     {
         return match ($type) {
             'clientes' => 'Los clientes son de todo el salón: «Clientes nuevos» y «Clientes totales» no se separan por sucursal.',
-            'analisis' => '«Clientes nuevos» es de todo el salón.',
             'caja'     => 'Las cuentas (banco, billeteras) son de todo el salón y no se muestran por sucursal.',
             'ganancias' => 'Los gastos operativos cuentan los registrados en una caja o con la sucursal anotada.',
             default    => null,
@@ -182,90 +189,6 @@ class ReportController extends Controller
     protected function returns()
     {
         return \App\Models\SaleReturn::query()->when($this->branchId, fn ($q) => $q->whereHas('sale', fn ($s) => $s->withoutGlobalScopes()->where('branch_id', $this->branchId)));
-    }
-
-    /**
-     * Análisis: el período contra el anterior de igual duración, días y horas
-     * con más ventas, y lo que vendió cada profesional.
-     */
-    protected function analisis(Carbon $from, Carbon $to): array
-    {
-        $days = $from->diffInDays($to) + 1;
-        $prevFrom = $from->copy()->subDays($days);
-        $prevTo = $from->copy()->subSecond();
-
-        $stats = function (Carbon $a, Carbon $b) {
-            $sales = $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$a, $b]));
-            $total = (float) (clone $sales)->sum('total') - (float) $this->returns()->whereBetween('return_date', [$a, $b])->sum('total');
-            $count = (clone $sales)->count();
-            $appts = $this->onBranch(Appointment::whereBetween('starts_at', [$a, $b]));
-            $apptCount = (clone $appts)->count();
-            $lost = (clone $appts)->whereIn('status', ['cancelada', 'no_show'])->count();
-
-            return [
-                'total'   => $total,
-                'count'   => $count,
-                'ticket'  => $count ? $total / $count : 0,
-                'clients' => (clone $sales)->whereNotNull('client_id')->distinct()->count('client_id'),
-                'new'     => Client::whereBetween('created_at', [$a, $b])->count(),
-                'appts'   => $apptCount,
-                'lost'    => $apptCount ? $lost * 100 / $apptCount : 0,
-            ];
-        };
-        $now = $stats($from, $to);
-        $prev = $stats($prevFrom, $prevTo);
-        $delta = fn (float $a, float $b) => $b == 0.0 ? ($a > 0 ? 'nuevo' : '—') : (($a >= $b ? '+' : '') . number_format(($a - $b) * 100 / $b, 1) . ' %');
-        $money = fn ($n) => number_format((float) $n, 2);
-
-        $weekdays = [1 => 'Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-        $base = fn () => $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$from, $to]));
-
-        return [
-            'kpis' => [
-                ['label' => 'Ventas netas vs anterior', 'value' => $delta($now['total'], $prev['total']), 'icon' => 'bi-graph-up-arrow', 'color' => $now['total'] >= $prev['total'] ? '#10b981' : '#ef4444'],
-                ['label' => 'Ticket promedio', 'value' => $money($now['ticket']), 'icon' => 'bi-receipt', 'color' => '#6366f1'],
-                ['label' => 'Clientes atendidos', 'value' => $now['clients'], 'icon' => 'bi-people', 'color' => '#ec4899'],
-                ['label' => 'Citas perdidas', 'value' => number_format($now['lost'], 1) . ' %', 'icon' => 'bi-calendar-x', 'color' => $now['lost'] > 15 ? '#ef4444' : '#f59e0b'],
-            ],
-            'tables' => [
-                [
-                    'title' => 'Comparación con el período anterior (' . $prevFrom->format('d/m') . '–' . $prevTo->format('d/m') . ')',
-                    'head' => ['Indicador', 'Ahora', 'Antes', 'Variación'],
-                    'rows' => [
-                        ['Ventas netas', $money($now['total']), $money($prev['total']), $delta($now['total'], $prev['total'])],
-                        ['N. de ventas', $now['count'], $prev['count'], $delta($now['count'], $prev['count'])],
-                        ['Ticket promedio', $money($now['ticket']), $money($prev['ticket']), $delta($now['ticket'], $prev['ticket'])],
-                        ['Clientes atendidos', $now['clients'], $prev['clients'], $delta($now['clients'], $prev['clients'])],
-                        ['Clientes nuevos', $now['new'], $prev['new'], $delta($now['new'], $prev['new'])],
-                        ['Citas', $now['appts'], $prev['appts'], $delta($now['appts'], $prev['appts'])],
-                        ['Canceladas o no asistió', number_format($now['lost'], 1) . ' %', number_format($prev['lost'], 1) . ' %', ''],
-                    ],
-                ],
-                [
-                    'title' => 'Ventas por día de la semana',
-                    'head' => ['Día', 'Ventas', 'Total'],
-                    'rows' => $base()->selectRaw('DAYOFWEEK(sale_date) as d, COUNT(*) as n, SUM(total) as monto')
-                        ->groupBy('d')->orderByDesc('monto')->get()
-                        ->map(fn ($r) => [$weekdays[(int) $r->d] ?? $r->d, $r->n, $money($r->monto)])->all(),
-                ],
-                [
-                    'title' => 'Horas con más ventas',
-                    'head' => ['Hora', 'Ventas', 'Total'],
-                    'rows' => $base()->selectRaw('HOUR(created_at) as h, COUNT(*) as n, SUM(total) as monto')
-                        ->groupBy('h')->orderByDesc('n')->limit(8)->get()
-                        ->map(fn ($r) => [sprintf('%02d:00 – %02d:59', $r->h, $r->h), $r->n, $money($r->monto)])->all(),
-                ],
-                [
-                    'title' => 'Ventas por profesional',
-                    'head' => ['Profesional', 'Servicios', 'Total'],
-                    'rows' => SaleItem::selectRaw('personal_id, SUM(CASE WHEN service_id IS NOT NULL THEN quantity ELSE 0 END) as servicios, SUM(total) as monto')
-                        ->whereNotNull('personal_id')
-                        ->whereHas('sale', fn ($q) => $this->onBranch($q->where('status', 'completada')->whereBetween('sale_date', [$from, $to])))
-                        ->groupBy('personal_id')->orderByDesc('monto')->with('specialist')->limit(15)->get()
-                        ->map(fn ($r) => [$r->specialist?->full_name ?? 'N/D', rtrim(rtrim(number_format($r->servicios, 2), '0'), '.'), $money($r->monto)])->all(),
-                ],
-            ],
-        ];
     }
 
     /** Ganancias en indicadores y tablas, para las versiones de la app que aún piden este formato. */
@@ -325,15 +248,36 @@ class ReportController extends Controller
         // Las devoluciones restan en la fecha en que se hicieron (no en la de la venta).
         $returned = (float) $this->returns()->whereBetween('return_date', [$from, $to])->sum('total');
 
+        // El período anterior de igual duración, para comparar.
+        $days = $from->diffInDays($to->copy()->startOfDay()) + 1;
+        $prevFrom = $from->copy()->subDays($days);
+        $prevTo = $from->copy()->subSecond();
+        $prevSales = $this->onBranch(Sale::where('status', 'completada')->whereBetween('sale_date', [$prevFrom, $prevTo]));
+        $prevCount = (clone $prevSales)->count();
+        $prevNet = (float) (clone $prevSales)->sum('total') - (float) $this->returns()->whereBetween('return_date', [$prevFrom, $prevTo])->sum('total');
+        $prevTicket = $prevCount ? (float) $prevSales->sum('total') / $prevCount : 0.0;
+        $ticket = $count ? $total / $count : 0.0;
+        $delta = fn (float $a, float $b) => $b == 0.0 ? ($a > 0 ? 'nuevo' : '—') : (($a >= $b ? '+' : '') . number_format(($a - $b) * 100 / $b, 1) . ' %');
+        $weekdays = [1 => 'Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
         return [
             'kpis' => [
                 ['label' => 'Total vendido', 'value' => number_format($total, 2), 'icon' => 'bi-cash-coin', 'color' => '#14b8a6'],
                 ['label' => 'Devoluciones', 'value' => number_format($returned, 2), 'icon' => 'bi-arrow-return-left', 'color' => '#f59e0b'],
                 ['label' => 'Neto', 'value' => number_format($total - $returned, 2), 'icon' => 'bi-cash-stack', 'color' => '#0ea5e9'],
                 ['label' => 'N. de ventas', 'value' => $count, 'icon' => 'bi-receipt', 'color' => '#6366f1'],
-                ['label' => 'Ticket promedio', 'value' => number_format($count ? $total / $count : 0, 2), 'icon' => 'bi-graph-up', 'color' => '#10b981'],
+                ['label' => 'Ticket promedio', 'value' => number_format($ticket, 2), 'icon' => 'bi-graph-up', 'color' => '#10b981'],
             ],
             'tables' => [
+                [
+                    'title' => 'Comparación con el período anterior (' . $prevFrom->format('d/m') . '–' . $prevTo->format('d/m') . ')',
+                    'head' => ['Indicador', 'Ahora', 'Antes', 'Variación'],
+                    'rows' => [
+                        ['Ventas netas', number_format($total - $returned, 2), number_format($prevNet, 2), $delta($total - $returned, $prevNet)],
+                        ['N. de ventas', $count, $prevCount, $delta($count, $prevCount)],
+                        ['Ticket promedio', number_format($ticket, 2), number_format($prevTicket, 2), $delta($ticket, $prevTicket)],
+                    ],
+                ],
                 [
                     'title' => 'Por metodo de pago',
                     'head' => ['Metodo', 'Ventas', 'Total'],
@@ -354,6 +298,13 @@ class ReportController extends Controller
                     'head' => ['Moneda', 'Cobros', 'Monto', 'Equivale'],
                     'rows' => collect($cur)->map(fn ($c) => [$c['currency'] ?? 'Base', $c['count'], $c['symbol'] . ' ' . number_format($c['amount'], 2), number_format($c['base'], 2)])->all(),
                 ]] : []),
+                [
+                    'title' => 'Por día de la semana',
+                    'head' => ['Día', 'Ventas', 'Total'],
+                    'rows' => $base()->selectRaw('DAYOFWEEK(sale_date) as d, COUNT(*) as n, SUM(total) as monto')
+                        ->groupBy('d')->orderByDesc('monto')->get()
+                        ->map(fn ($r) => [$weekdays[(int) $r->d] ?? $r->d, $r->n, number_format($r->monto, 2)])->all(),
+                ],
                 [
                     'title' => 'Por dia',
                     'head' => ['Dia', 'Ventas', 'Total'],

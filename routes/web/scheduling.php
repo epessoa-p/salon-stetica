@@ -12,6 +12,7 @@ Route::prefix('admin/appointments')->name('appointments.')->middleware('check-pe
     Route::get('/schedule-events', [AppointmentController::class, 'scheduleEvents'])->name('schedule-events');
     Route::get('/availability', [AppointmentController::class, 'availability'])->name('availability');
     Route::get('/create', [AppointmentController::class, 'create'])->name('create')->middleware('check-permission:appointments.create');
+    Route::get('/clients-lookup', [AppointmentController::class, 'clientLookup'])->name('clients-lookup');
     Route::post('/', [AppointmentController::class, 'store'])->name('store')->middleware('check-permission:appointments.create');
     Route::get('/{appointment}/edit', [AppointmentController::class, 'edit'])->name('edit')->middleware('check-permission:appointments.edit');
     Route::put('/{appointment}', [AppointmentController::class, 'update'])->name('update')->middleware('check-permission:appointments.edit');

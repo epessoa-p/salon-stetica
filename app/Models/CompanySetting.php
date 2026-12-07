@@ -503,7 +503,7 @@ class CompanySetting extends Model
     /** Formatea un monto con el símbolo configurado. */
     public function money($amount): string
     {
-        return $this->currency_symbol . ' ' . number_format((float) $amount, 2);
+        return trim($this->symbolFor(null) . ' ' . number_format((float) $amount, 2));
     }
 
     /** Puntos que gana una compra: 1 punto por cada `loyalty_amount_per_point` gastado. */

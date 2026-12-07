@@ -3,6 +3,7 @@
 @section('title', 'Dashboard')
 
 @section('page')
+@php($curSetting = \App\Models\CompanySetting::current())
 <div class="container-fluid">
     <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap gap-2">
         <div>
@@ -40,7 +41,7 @@
                 <div class="kpi-card">
                     <div class="kpi-body">
                         <div>
-                            <div class="kpi-value">{{ number_format($ventasHoyTotal, 2) }}</div>
+                            <div class="kpi-value">{{ $curSetting->money($ventasHoyTotal) }}</div>
                             <div class="kpi-label">Ventas de hoy</div>
                             <div class="kpi-trend text-muted"><i class="bi bi-receipt"></i> {{ $ventasHoyCount }} venta(s)</div>
                             @if(\App\Services\CollectedByCurrency::isMixed($cobradoHoy ?? []))
@@ -96,7 +97,7 @@
                                 @if(!empty($cajaAbierta))
                                     <div class="fw-bold fs-5">{{ $cajaAbierta->register?->name }}</div>
                                     <span class="badge bg-success">Abierta</span>
-                                    <span class="text-muted small ms-1">Saldo esperado: <strong>{{ number_format($cajaAbierta->expectedBalance(), 2) }}</strong></span>
+                                    <span class="text-muted small ms-1">Saldo esperado: <strong>{{ $curSetting->money($cajaAbierta->expectedBalance()) }}</strong></span>
                                 @else
                                     <div class="fw-bold fs-5 text-muted">Sin caja abierta</div>
                                     <span class="text-muted small">Abre una caja para registrar ventas en efectivo.</span>
@@ -119,7 +120,7 @@
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-body">
                             <div class="text-muted small mb-1"><i class="bi bi-graph-up"></i> Ventas del mes</div>
-                            <div class="fw-bold fs-4">{{ number_format($ventasMesTotal, 2) }}</div>
+                            <div class="fw-bold fs-4">{{ $curSetting->money($ventasMesTotal) }}</div>
                             <div class="text-muted small">Acumulado de {{ now()->translatedFormat('F') }}</div>
                         </div>
                     </div>
@@ -216,7 +217,7 @@
                                         <span class="fw-semibold">{{ $v->sale_number }}</span>
                                         <small class="text-muted d-block">{{ $v->clientDisplay() }}</small>
                                     </span>
-                                    <span class="fw-semibold">{{ number_format($v->total, 2) }}</span>
+                                    <span class="fw-semibold">{{ $curSetting->money($v->total) }}</span>
                                 </li>
                             @empty
                                 <li class="list-group-item text-muted text-center py-4">Aún no hay ventas registradas.</li>

@@ -40,7 +40,7 @@
                                     </td>
                                     <td>{{ optional($s->opened_at)->format('d/m/Y H:i') }}</td>
                                     <td>{{ optional($s->closed_at)->format('d/m/Y H:i') ?: '—' }}</td>
-                                    <td class="text-end">{{ number_format($s->opening_amount, 2) }}</td>
+                                    <td class="text-end">{{ \App\Models\CompanySetting::current()->money($s->opening_amount) }}</td>
                                     <td class="text-end {{ $s->difference < 0 ? 'text-danger' : ($s->difference > 0 ? 'text-success' : '') }}">
                                         {{ $s->status === 'closed' ? number_format($s->difference, 2) : '—' }}
                                     </td>

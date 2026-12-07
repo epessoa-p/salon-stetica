@@ -21,10 +21,11 @@ use Illuminate\Support\Facades\DB;
  *    anulaciones, para que cuadre con los cierres. Tesorería trae lo de las cuentas.
  *    Todo junta ambos sin contar dos veces lo que pasa por los dos lados.
  *  - Cierres: un resumen por turno de caja.
+ *  - Por moneda: cuánto hay hoy en cada moneda y dónde (CurrencyHoldings).
  */
 class FinanceReport
 {
-    public const TABS = ['resultados', 'movimientos', 'cierres'];
+    public const TABS = ['resultados', 'movimientos', 'cierres', 'monedas'];
     public const SCOPES = ['caja', 'tesoreria', 'todo'];
     public const DIRECTIONS = ['todos', 'ingresos', 'egresos'];
     public const LIST_LIMIT = 100;
@@ -67,6 +68,7 @@ class FinanceReport
         return $base + match ($tab) {
             'movimientos' => $this->movements($scope, $direction),
             'cierres'     => $this->closings(),
+            'monedas'     => (new CurrencyHoldings($this->companyId))->build($this->from, $this->to),
             default       => $this->results(),
         };
     }

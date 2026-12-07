@@ -11,7 +11,7 @@
         </div>
         <div class="d-flex gap-2">
             <a href="{{ route('appointments.calendar') }}" class="btn btn-outline-primary"><i class="bi bi-calendar-week"></i> Calendario</a>
-            <a href="{{ route('appointments.create') }}" class="btn btn-primary"><i class="bi bi-plus-circle"></i> Nueva Cita</a>
+            <a href="{{ route('appointments.create') }}" class="btn btn-primary" data-appointment-modal><i class="bi bi-plus-circle"></i> Nueva Cita</a>
         </div>
     </div>
 
@@ -114,4 +114,11 @@
         </div>
     @endif
 </div>
+@if(!$noCompany && auth()->user()->hasPermissionInCompany('appointments.create', auth()->user()->getCurrentCompany()))
+    @include('scheduling.appointments._modal')
+@endif
 @endsection
+
+@push('scripts')
+<script>document.addEventListener('appointment:saved', function () { setTimeout(function () { location.reload(); }, 600); });</script>
+@endpush
