@@ -39,6 +39,8 @@
         // Regla de redondeo: de cuánto en cuánto se escriben los montos.
         'amountStep'       => $setting->stepAttr(),
         'quoteId'          => old('quote_id', ($fromQuote['id'] ?? null)),
+        // Citas que se cobran con esta venta (desde «Cobrar» en la cita).
+        'appointmentIds'   => array_map('intval', (array) old('appointment_ids', $fromAppointment['ids'] ?? [])),
         'csrf'             => csrf_token(),
         'routes'           => [
             'quote'       => route('sales.pos.quote'),
@@ -71,7 +73,7 @@
             'due_days'        => old('due_days'),
             'tip'             => old('tip'),
             'notes'           => old('notes'),
-        ] : ($fromQuote['old'] ?? null),
+        ] : ($fromQuote['old'] ?? $fromAppointment['old'] ?? null),
     ];
 @endphp
 
@@ -97,6 +99,19 @@
         <div class="alert {{ $fromQuote['valid'] ? 'alert-info' : 'alert-warning' }} d-flex align-items-center gap-2">
             <i class="bi bi-file-earmark-text"></i> <span>{{ $fromQuote['message'] }}</span>
         </div>
+    @endif
+
+    @if(!empty($fromAppointment['error']))
+        <div class="alert alert-warning d-flex align-items-center gap-2">
+            <i class="bi bi-exclamation-triangle"></i> <span>{{ $fromAppointment['error'] }}</span>
+            @if(!empty($fromAppointment['sale_id']))<a href="{{ route('sales.show', $fromAppointment['sale_id']) }}" class="btn btn-sm btn-outline-secondary ms-auto">Ver la venta</a>@endif
+        </div>
+    @elseif($fromAppointment)
+        <div class="alert alert-attending d-flex align-items-center gap-2" id="pos-from-appointment">
+            <i class="bi bi-calendar-check"></i> <span>{{ $fromAppointment['message'] }}</span>
+        </div>
+    @elseif(old('appointment_ids'))
+        <div class="alert alert-attending d-flex align-items-center gap-2"><i class="bi bi-calendar-check"></i> <span>Cobro de cita: al cobrar queda completada y ligada a la venta.</span></div>
     @endif
 
     @if($errors->any())

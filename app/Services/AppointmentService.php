@@ -91,6 +91,7 @@ class AppointmentService
      */
     public function changeStatus(Appointment $appointment, string $status): void
     {
+        $this->assertNotPaid($appointment, $status);
         $freed = in_array($appointment->status, ScheduleService::FREE_STATUSES, true);
         $occupies = !in_array($status, ScheduleService::FREE_STATUSES, true);
 
@@ -103,6 +104,15 @@ class AppointmentService
         }
 
         $appointment->update(['status' => $status]);
+    }
+
+    /** Una cita cobrada queda «Completada»: para cambiarla hay que anular la venta. */
+    public function assertNotPaid(Appointment $appointment, ?string $status): void
+    {
+        if ($appointment->sale_id && $status && $status !== 'completada') {
+            $number = $appointment->sale?->sale_number ?? '#' . $appointment->sale_id;
+            throw ValidationException::withMessages(['status' => "La cita ya se cobró en la venta {$number}: para cambiar su estado, anula primero la venta."]);
+        }
     }
 
     public function clashMessage(?string $name, Appointment $clash): string

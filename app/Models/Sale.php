@@ -150,6 +150,12 @@ class Sale extends Model
         return $this->belongsTo(Coupon::class)->withTrashed();
     }
 
+    /** Citas cobradas con esta venta. */
+    public function appointments(): HasMany
+    {
+        return $this->hasMany(Appointment::class);
+    }
+
     public function quote(): BelongsTo
     {
         return $this->belongsTo(Quote::class);

@@ -229,7 +229,7 @@ class Manual
                     'En Calendario ves el mes, la semana o el día. Elige un profesional para ver solo sus citas y su horario de fondo.',
                     'La vista «Día» muestra una columna por profesional: arriba su nombre y cuántas citas tiene, en blanco sus horas de trabajo y rayado si ese día no trabaja. Haz clic en un hueco de su columna para agendarle una cita a esa hora.',
                     'En Citas tienes la lista con filtros por estado, fecha y cliente.',
-                    'Abre una cita para editarla o cambiar su estado: pendiente, confirmada, atendida, no asistió o cancelada.',
+                    'Abre una cita para editarla o cambiar su estado: pendiente, confirmada, en atención, completada, no asistió o cancelada.',
                 ]],
                 'app' => ['where' => 'Pestaña Agenda', 'steps' => [
                     'Cambia de día con las flechas o el calendario.',
@@ -237,6 +237,26 @@ class Manual
                     'Si solo tienes tu propia agenda, ves únicamente tus citas.',
                 ]],
                 'req' => ['plan' => 'scheduling', 'any' => ['appointments.view']],
+            ],
+            [
+                'id' => 'agenda-atender-cobrar', 'module' => 'agenda', 'title' => 'Atender y cobrar una cita',
+                'summary' => 'Del día de la cita al cobro: Atender → Cobrar → Completada, ligada a su venta.',
+                'keywords' => 'atender en atención llegó cliente cobrar cita venta completada cobrada sin cobrar punto de venta',
+                'web' => ['where' => 'Agenda › Citas, el Calendario o el Panel', 'route' => 'appointments.index', 'steps' => [
+                    'Llegó el cliente: en su cita pulsa «Atender». La cita queda «En atención» (morado).',
+                    'Al terminar el servicio pulsa «Cobrar»: se abre el Punto de Venta con el cliente, el servicio, el profesional y el precio de la cita. Puedes agregar productos o propina.',
+                    'Si el cliente tiene otras citas ese día en atención, se cargan juntas para cobrarlas en una sola venta.',
+                    'Al cobrar, la cita pasa sola a «Completada» y muestra «Cobrada · número de venta». La venta indica de qué cita viene.',
+                ]],
+                'app' => ['where' => 'Pestaña Agenda › toca la cita', 'steps' => [
+                    'Toca «Atender» cuando llegue el cliente.',
+                    'Al terminar toca «Cobrar»: se abre el cobro ya armado. Al cobrar, la cita queda completada y cobrada.',
+                ]],
+                'tips' => [
+                    '«Citas atendidas sin cobrar» (en el Panel y en Citas) avisa de lo que se atendió en los últimos 7 días y no se cobró.',
+                    'Una cita cobrada no cambia de estado ni se cobra dos veces. Si anulas la venta, la cita vuelve a quedar sin cobrar.',
+                ],
+                'req' => ['plan' => 'scheduling', 'any' => ['appointments.edit', 'sales.create']],
             ],
             [
                 'id' => 'agenda-mis-citas', 'module' => 'agenda', 'title' => 'Mis citas del día',
@@ -338,7 +358,7 @@ class Manual
                 'keywords' => 'servicio nuevo precio duración categoría imagen',
                 'web' => ['where' => 'Servicios › Servicios › Nuevo servicio', 'route' => 'services.index', 'steps' => [
                     'Escribe el nombre, el precio y la duración en minutos.',
-                    'Elige la categoría. Si no existe, pulsa «Nueva categoría» y créala ahí mismo: queda elegida.',
+                    'Elige la categoría. Si no existe, escríbela y elige «Agregar…»: se crea sola al guardar el servicio.',
                     'Opcional: una imagen y si se muestra en el catálogo en línea.',
                 ]],
                 'app' => ['where' => 'Menú › Servicios', 'steps' => [

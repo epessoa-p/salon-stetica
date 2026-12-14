@@ -279,6 +279,13 @@
         .gl-later-note { color: #6b7280; }
         .gl-later-note.is-pending { color: #A85585; font-weight: 600; }
         .gl-later-badge { margin-left: .35rem; background: #faf0f6; color: #A85585; border: 1px solid #ecd7e3; font-weight: 600; font-size: .7rem; }
+        /* Cita «En atención» (Appointment::STATUSES) y su cobro. */
+        .bg-attending { background-color: #8b5cf6 !important; color: #fff !important; }
+        .alert-attending { background: #f5f3ff; border-color: #ddd6fe; color: #5b21b6; }
+        .appt-paid { color: #047857; font-weight: 600; text-decoration: none; }
+        .appt-unpaid { color: #b45309; font-weight: 600; }
+        .btn-attend { background: #f5f3ff; border: 1px solid #8b5cf6; color: #6d28d9; }
+        .btn-attend:hover, .btn-attend:focus { background: #8b5cf6; border-color: #8b5cf6; color: #fff; }
         .ts-wrapper.form-select-sm .ts-control { min-height: 31px; font-size: .875rem; }
         .ts-dropdown { border-color: #ecd7e3; border-radius: .5rem; box-shadow: 0 8px 24px rgba(0,0,0,.12); z-index: 1080; }
         .ts-dropdown .active { background: #faf0f6; color: #7d3a62; }

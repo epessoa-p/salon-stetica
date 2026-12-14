@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Appointment;
 use App\Models\CashSession;
 use App\Models\CompanySetting;
 use App\Models\MembershipPlan;
@@ -139,6 +140,9 @@ class SaleRecorder
                 $this->packages->activateFromSale($sale, $item, ServicePackage::withoutGlobalScopes()->findOrFail($line['service_package_id']));
             }
         }
+
+        // Citas que se cobran con esta venta: quedan ligadas y completadas.
+        $this->linkAppointments($sale, $validated['appointment_ids'] ?? []);
 
         if ($sale->quote_id) {
             Quote::withoutGlobalScopes()->whereKey($sale->quote_id)->update(['status' => 'convertida', 'sale_id' => $sale->id, 'converted_at' => now()]);
@@ -307,6 +311,40 @@ class SaleRecorder
     }
 
     /** La cotización de origen solo se enlaza si es de la empresa y sigue sin convertir ni anular. */
+    /**
+     * Liga las citas cobradas a la venta y las deja «Completada». Deben ser de la
+     * empresa y del mismo cliente, y no estar cobradas, canceladas ni ausentes.
+     * @throws \DomainException
+     */
+    protected function linkAppointments(Sale $sale, array $ids): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids))));
+        if (!$ids) {
+            return;
+        }
+
+        $appointments = Appointment::withoutGlobalScopes()->with('sale')->where('company_id', $sale->company_id)
+            ->whereKey($ids)->whereNull('deleted_at')->lockForUpdate()->get();
+        if ($appointments->count() !== count($ids)) {
+            throw new \DomainException('Una de las citas que se cobran ya no existe.');
+        }
+
+        foreach ($appointments as $a) {
+            $when = $a->starts_at->format('d/m H:i');
+            if ($a->sale_id) {
+                throw new \DomainException("La cita del {$when} ya se cobró en la venta " . ($a->sale?->sale_number ?? '#' . $a->sale_id) . '.');
+            }
+            if (in_array($a->status, ['cancelada', 'no_show'], true)) {
+                throw new \DomainException("La cita del {$when} está " . mb_strtolower($a->statusLabel()) . ': no se puede cobrar.');
+            }
+            if ($a->client_id && (int) $sale->client_id !== (int) $a->client_id) {
+                throw new \DomainException("La cita del {$when} es de otro cliente: cóbrala a su nombre.");
+            }
+        }
+
+        Appointment::withoutGlobalScopes()->whereKey($appointments->pluck('id'))->update(['sale_id' => $sale->id, 'status' => 'completada']);
+    }
+
     protected function convertibleQuoteId($quoteId, int $companyId): ?int
     {
         if (!$quoteId) {

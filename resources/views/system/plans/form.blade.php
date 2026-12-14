@@ -109,7 +109,7 @@
                     </div>
                     <div class="col-md-9 d-flex align-items-end">
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="active" value="1" {{ old('active', $plan?->active ?? true) ? 'checked' : '' }}>
+                            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" {{ old('active', $plan?->active ?? true) ? 'checked' : '' }}>
                             <label class="form-check-label">Plan activo (disponible para asignar)</label>
                         </div>
                     </div>

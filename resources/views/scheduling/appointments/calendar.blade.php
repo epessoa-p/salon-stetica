@@ -178,6 +178,9 @@
     .gtd-ghost.show { display: block; }
     .gtd-now { position: absolute; left: 64px; right: 0; height: 2px; background: #ef4444; z-index: 3; pointer-events: none; }
     .gtd-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+    .gtd-pay { font-size: .64rem; font-weight: 700; padding: 0 5px; border-radius: 6px; margin-left: 3px; }
+    .gtd-pay.is-paid { background: #d1fae5; color: #047857; }
+    .gtd-pay.is-unpaid { background: #fef3c7; color: #b45309; }
     .gtd-empty { padding: 2rem; text-align: center; color: #6b7280; }
     .fc .gl-team-day { overflow: visible; }
 </style>

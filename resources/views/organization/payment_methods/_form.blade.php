@@ -76,7 +76,7 @@
 
     <div class="col-md-3 d-flex align-items-end">
         <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" name="active" value="1" id="pm-active"
+            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="pm-active"
                    @checked(old('active', $method->active ?? true) || $method->isSystem()) @disabled($method->isSystem())>
             @if($method->isSystem())<input type="hidden" name="active" value="1">@endif
             <label class="form-check-label" for="pm-active">Activo</label>

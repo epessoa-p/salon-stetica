@@ -14,7 +14,7 @@ class Appointment extends Model
 
     protected $fillable = [
         'company_id', 'branch_id', 'client_id', 'personal_id', 'service_id',
-        'starts_at', 'ends_at', 'status', 'outside_schedule', 'price', 'notes', 'created_by',
+        'starts_at', 'ends_at', 'status', 'outside_schedule', 'price', 'sale_id', 'notes', 'created_by',
     ];
 
     protected $casts = [
@@ -29,6 +29,8 @@ class Appointment extends Model
     public const STATUSES = [
         'pendiente'  => ['Pendiente',  '#f59e0b', 'bg-warning text-dark'],
         'confirmada' => ['Confirmada', '#3b82f6', 'bg-primary'],
+        // Llegó el cliente y lo están atendiendo: falta cobrar.
+        'en_atencion' => ['En atención', '#8b5cf6', 'bg-attending'],
         'completada' => ['Completada', '#10b981', 'bg-success'],
         'cancelada'  => ['Cancelada',  '#ef4444', 'bg-danger'],
         'no_show'    => ['No asistió', '#6b7280', 'bg-secondary'],
@@ -57,6 +59,36 @@ class Appointment extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class);
+    }
+
+    /** La venta con que se cobró (appointments.sale_id). */
+    public function sale(): BelongsTo
+    {
+        return $this->belongsTo(Sale::class);
+    }
+
+    /** Se puede empezar a atender: está agendada (pendiente o confirmada). */
+    public function canAttend(): bool
+    {
+        return in_array($this->status, ['pendiente', 'confirmada'], true);
+    }
+
+    /** Se puede cobrar: no está cancelada ni ausente, y aún no tiene venta. */
+    public function canCharge(): bool
+    {
+        return !$this->sale_id && !in_array($this->status, ['cancelada', 'no_show'], true);
+    }
+
+    /** Atendida (en atención o completada) y todavía sin cobrar. */
+    public function isUnpaid(): bool
+    {
+        return !$this->sale_id && in_array($this->status, ['en_atencion', 'completada'], true) && (float) $this->price > 0;
+    }
+
+    /** Citas atendidas sin venta (las de precio 0 no cuentan). */
+    public function scopeUnpaid($query)
+    {
+        return $query->whereNull('sale_id')->whereIn('status', ['en_atencion', 'completada'])->where('price', '>', 0);
     }
 
     public function statusLabel(): string

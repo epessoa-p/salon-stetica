@@ -83,6 +83,9 @@ class CheckoutService
             'tip'             => ['nullable', 'numeric', 'min:0'],
             'notes'           => ['nullable', 'string'],
             'quote_id'        => ['nullable', 'integer'],
+            // Citas que se cobran con esta venta (desde «Cobrar» en la cita).
+            'appointment_ids'   => ['nullable', 'array', 'max:10'],
+            'appointment_ids.*' => ['integer'],
             'items'           => [$required, 'array', $forStore ? 'min:1' : 'min:0'],
             'items.*.service_id'         => ['nullable', 'integer'],
             'items.*.product_id'         => ['nullable', 'integer'],

@@ -38,28 +38,21 @@
 
                     @php
                         $canQuickCategory = auth()->user()->hasPermissionInCompany('service-categories.create', auth()->user()->getCurrentCompany());
-                        $pickCompany = !$service && $companies->count() > 1;
                     @endphp
                     <div class="col-md-5">
-                        <div class="d-flex justify-content-between align-items-baseline">
-                            <label class="form-label" for="service_category_id">Categoría</label>
-                            @if($canQuickCategory)
-                                <a href="#" class="gl-quick-link" data-quick-open="#qc-category" data-for="#service_category_id"><i class="bi bi-plus-circle"></i> Nueva categoría</a>
-                            @endif
-                        </div>
+                        <label class="form-label" for="service_category_id">Categoría</label>
                         <select name="service_category_id" id="service_category_id" class="form-select" data-search
-                                @if($canQuickCategory) data-quick="#qc-category" @endif
+                                @if($canQuickCategory) data-create-later="categoría" @endif
                                 data-selected="{{ old('service_category_id', $service?->service_category_id) }}">
                             <option value="">{{ (!$service && $companies->count() > 1 && $categories->isEmpty()) ? 'Selecciona primero una empresa' : 'Sin categoría' }}</option>
+                            @php($pending = (string) old('service_category_id'))
+                            @if($canQuickCategory && str_starts_with($pending, 'new:'))<option value="{{ $pending }}" selected>{{ mb_substr($pending, 4) }}</option>@endif
                             @foreach($categories as $cat)
                                 <option value="{{ $cat->id }}" {{ (string) old('service_category_id', $service?->service_category_id) === (string) $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>
                             @endforeach
                         </select>
                         @if($canQuickCategory)
-                            @include('components.quick_category', [
-                                'id' => 'qc-category', 'url' => route('service-categories.store'), 'for' => '#service_category_id',
-                                'companyFrom' => $pickCompany ? '#company_id' : null, 'companyId' => $service?->company_id,
-                            ])
+                            <small class="form-text gl-later-note d-block" data-idle="¿No está? Escribe la categoría y se guardará automáticamente al guardar el servicio."></small>
                         @endif
                     </div>
 

@@ -76,6 +76,7 @@ class PosController extends Controller
             'sellsCoupons'     => $company->planAllows('marketing'),
             'canQuote'         => $user->is_super_admin || $user->hasPermissionInCompany('quotes.create', $company),
             'fromQuote'        => $request->filled('quote') ? $this->fromQuote((int) $request->input('quote'), $companyId, $catalog) : null,
+            'fromAppointment'  => $request->filled('appointment') ? self::fromAppointment((int) $request->input('appointment'), $companyId, $catalog) : null,
         ]);
     }
 
@@ -231,6 +232,70 @@ class PosController extends Controller
                 'personal_id'     => $quote->personal_id,
                 'global_discount' => $valid ? (float) $quote->global_discount : 0,
                 'notes'           => $quote->notes,
+            ],
+        ];
+    }
+
+    /**
+     * Cobro desde una cita: su cliente, profesional, sucursal y servicio (al precio
+     * de la cita). Suma las otras citas del mismo cliente ese día que estén en
+     * atención y sin cobrar, para cobrar todo junto. Lo usan la web y la app.
+     */
+    public static function fromAppointment(int $appointmentId, int $companyId, $catalog): array
+    {
+        $appointment = \App\Models\Appointment::with(['client', 'service', 'specialist', 'sale'])->where('company_id', $companyId)->find($appointmentId);
+        if (!$appointment) {
+            return ['error' => 'Cita no encontrada.'];
+        }
+        if ($appointment->sale_id) {
+            return ['error' => 'Esta cita ya se cobró en la venta ' . ($appointment->sale?->sale_number ?? '') . '.', 'sale_id' => $appointment->sale_id];
+        }
+        if (!$appointment->canCharge()) {
+            return ['error' => 'La cita está ' . mb_strtolower($appointment->statusLabel()) . ': no se puede cobrar.'];
+        }
+
+        // Las demás citas del cliente ese día, ya atendidas y sin cobrar.
+        $group = collect([$appointment]);
+        if ($appointment->client_id) {
+            $group = $group->concat(\App\Models\Appointment::with(['service', 'specialist'])->where('company_id', $companyId)
+                ->where('client_id', $appointment->client_id)->whereKeyNot($appointment->id)
+                ->whereDate('starts_at', $appointment->starts_at->toDateString())
+                ->where('status', 'en_atencion')->whereNull('sale_id')->orderBy('starts_at')->get());
+        }
+
+        $services = collect($catalog)->where('kind', 'service')->keyBy('id');
+        $items = [];
+        $missing = [];
+        foreach ($group as $a) {
+            if (!$a->service_id || !$services->has($a->service_id)) {
+                $missing[] = $a->starts_at->format('H:i');
+                continue;
+            }
+            $items[] = [
+                'service_id'  => $a->service_id,
+                'name'        => $services[$a->service_id]['name'],
+                'quantity'    => 1,
+                'unit_price'  => (float) $a->price,
+                'discount'    => 0,
+                'personal_id' => $a->personal_id,
+            ];
+        }
+
+        $who = $appointment->client?->full_name ?? 'Cliente';
+        $list = $group->map(fn ($a) => $a->starts_at->format('H:i') . ' ' . ($a->service?->name ?? 'Sin servicio')
+            . ($a->specialist ? ' (' . $a->specialist->full_name . ')' : ''))->implode(' · ');
+
+        return [
+            'ids'     => $group->pluck('id')->values()->all(),
+            'message' => ($group->count() > 1 ? "Cobro de {$group->count()} citas de {$who}: " : "Cobro de la cita de {$who}: ") . $list
+                . '. Al cobrar, ' . ($group->count() > 1 ? 'quedan completadas' : 'queda completada') . ' y ligada' . ($group->count() > 1 ? 's' : '') . ' a la venta.'
+                . ($missing ? ' La cita de las ' . implode(', ', $missing) . ' no tiene un servicio activo: agrégalo a mano.' : ''),
+            'old'     => [
+                'items'       => $items,
+                'client_id'   => $appointment->client_id,
+                'client_name' => $appointment->client?->full_name,
+                'personal_id' => $appointment->personal_id,
+                'branch_id'   => $appointment->branch_id,
             ],
         ];
     }

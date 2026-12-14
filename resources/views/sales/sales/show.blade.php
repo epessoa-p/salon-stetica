@@ -27,6 +27,15 @@
                 @endif
                 · {{ optional($sale->sale_date)->format('d/m/Y H:i') }}
                 @if($sale->quote) · desde la cotización <a href="{{ route('quotes.show', $sale->quote) }}">{{ $sale->quote->quote_number }}</a>@endif
+                @foreach($sale->appointments as $appt)
+                    · <i class="bi bi-calendar-check"></i> desde la cita del
+                    @if(auth()->user()->hasPermissionInCompany('appointments.edit', auth()->user()->getCurrentCompany()))
+                        <a href="{{ route('appointments.edit', $appt) }}">{{ $appt->starts_at->format('d/m H:i') }}</a>
+                    @else
+                        {{ $appt->starts_at->format('d/m H:i') }}
+                    @endif
+                    @if($appt->service)({{ $appt->service->name }})@endif
+                @endforeach
             </p>
         </div>
         <div class="d-flex gap-2 flex-wrap">

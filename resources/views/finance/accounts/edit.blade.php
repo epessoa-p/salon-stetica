@@ -17,7 +17,7 @@
             @method('PUT')
             @include('finance.accounts.form')
             <div class="form-check form-switch mt-3">
-                <input class="form-check-input" type="checkbox" role="switch" name="active" value="1" id="acc-active" @checked(old('active', $account->active))>
+                <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" role="switch" name="active" value="1" id="acc-active" @checked(old('active', $account->active))>
                 <label class="form-check-label" for="acc-active">Activa</label>
                 <div class="form-text">Las inactivas no aparecen para pagar. Para desactivarla, su saldo debe estar en 0.</div>
             </div>

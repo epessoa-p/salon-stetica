@@ -75,7 +75,7 @@ class SaleController extends Controller
         $sale->load([
             'items.service', 'items.product', 'items.specialist', 'items.membershipPlan', 'items.clientMembership',
             'items.combo', 'items.servicePackage', 'items.clientPackage', 'items.promotion', 'receivable.payments', 'coupon',
-            'client', 'session.register', 'specialist', 'tipSettlement', 'returns.creator', 'quote',
+            'client', 'session.register', 'specialist', 'tipSettlement', 'returns.creator', 'quote', 'appointments.service',
         ]);
 
         return view('sales.sales.show', [
@@ -193,6 +193,8 @@ class SaleController extends Controller
         // Primero la deuda: si ya tiene abonos, no se anula nada.
         $this->receivables->cancelForVoidedSale($sale);
         $sale->update(['status' => 'anulada']);
+        // Sus citas vuelven a quedar sin cobrar.
+        \App\Models\Appointment::withoutGlobalScopes()->where('sale_id', $sale->id)->update(['sale_id' => null]);
 
         $reversals = $this->commissions->reverseForVoidedSale($sale);
         $canceled = $this->memberships->cancelForVoidedSale($sale) + $this->packages->cancelForVoidedSale($sale);

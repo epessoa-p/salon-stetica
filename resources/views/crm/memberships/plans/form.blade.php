@@ -124,7 +124,7 @@
 
                         <hr>
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="active" value="1" id="f-active" @checked(old('active', $plan->active))>
+                            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="f-active" @checked(old('active', $plan->active))>
                             <label class="form-check-label" for="f-active">A la venta en el punto de venta</label>
                         </div>
                         <div class="mt-2">

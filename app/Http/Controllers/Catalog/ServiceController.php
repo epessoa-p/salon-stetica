@@ -10,6 +10,8 @@ use Illuminate\Http\Request;
 
 class ServiceController extends Controller
 {
+    use \App\Http\Controllers\Concerns\CreatesPendingOptions;
+
     public function index(Request $request)
     {
         $authUser = auth()->user();
@@ -54,8 +56,8 @@ class ServiceController extends Controller
             return back()->withInput()->withErrors(['company_id' => 'Debes seleccionar una empresa.']);
         }
 
-        // La categoría (si se envía) debe pertenecer a la empresa.
-        if (!empty($validated['service_category_id'])) {
+        // La categoría (si se envía) debe pertenecer a la empresa; si es nueva, se crea al guardar.
+        if (!empty($validated['service_category_id']) && !$this->isPendingOption($validated['service_category_id'])) {
             $cat = ServiceCategory::find($validated['service_category_id']);
             if (!$cat || $cat->company_id !== $companyId) {
                 return back()->withInput()->withErrors(['service_category_id' => 'La categoría no pertenece a la empresa seleccionada.']);
@@ -66,7 +68,7 @@ class ServiceController extends Controller
         $validated['created_by'] = auth()->id();
         $validated['active'] = $request->boolean('active', true);
 
-        $service = Service::create($validated);
+        $service = \Illuminate\Support\Facades\DB::transaction(fn () => Service::create($this->createPendingCategory($validated, $companyId)));
         $images->fromRequest($service, $request);
 
         return redirect()->route('services.index')->with('success', 'Servicio creado exitosamente.');
@@ -94,14 +96,14 @@ class ServiceController extends Controller
         $validated['show_in_catalog'] = $request->boolean('show_in_catalog', true);
         unset($validated['company_id']);
 
-        if (!empty($validated['service_category_id'])) {
+        if (!empty($validated['service_category_id']) && !$this->isPendingOption($validated['service_category_id'])) {
             $cat = ServiceCategory::find($validated['service_category_id']);
             if (!$cat || $cat->company_id !== $service->company_id) {
                 return back()->withInput()->withErrors(['service_category_id' => 'La categoría no pertenece a la empresa del servicio.']);
             }
         }
 
-        $service->update($validated);
+        \Illuminate\Support\Facades\DB::transaction(fn () => $service->update($this->createPendingCategory($validated, $service->company_id)));
         $images->fromRequest($service, $request);
 
         return redirect()->route('services.index')->with('success', 'Servicio actualizado exitosamente.');
@@ -132,11 +134,18 @@ class ServiceController extends Controller
         return response()->json($categories);
     }
 
+    /** Categoría escrita en el buscador («new:NOMBRE»): se crea al guardar el servicio. */
+    protected function createPendingCategory(array $data, int $companyId): array
+    {
+        return $this->createPendingOptions($data, ['service_category_id' => ServiceCategory::class], $companyId);
+    }
+
     protected function validateData(Request $request): array
     {
         return $request->validate([
             'company_id'          => ['nullable', 'exists:companies,id'],
-            'service_category_id' => ['nullable', 'exists:service_categories,id'],
+            // Id existente, o «new:NOMBRE» escrito en el buscador: se crea al guardar.
+            'service_category_id' => ['nullable', $this->pendingOptionRule('service_categories', 'La categoría', 'service-categories.create')],
             'name'                => ['required', 'string', 'max:255'],
             'description'         => ['nullable', 'string'],
             'price'               => ['required', 'numeric', 'min:0', new \App\Rules\AmountStep()],

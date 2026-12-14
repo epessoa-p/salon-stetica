@@ -45,6 +45,7 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::post('appointments', [AgendaController::class, 'store'])->name('appointments.store');
             Route::post('appointments/{appointment}/status', [AgendaController::class, 'status'])->name('appointments.status');
             Route::post('appointments/{appointment}/reschedule', [AgendaController::class, 'reschedule'])->name('appointments.reschedule');
+            Route::get('appointments/{appointment}/checkout', [AgendaController::class, 'checkout'])->name('appointments.checkout');
 
             Route::get('clients', [ClientController::class, 'index'])->name('clients');
             Route::post('clients', [ClientController::class, 'store'])->name('clients.store');

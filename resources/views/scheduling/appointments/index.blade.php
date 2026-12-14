@@ -21,6 +21,13 @@
         </div>
     @else
         @include('layouts.partials.branch_filter')
+        @if($unpaidCount ?? 0)
+            <div class="alert alert-warning d-flex align-items-center gap-2 flex-wrap">
+                <i class="bi bi-exclamation-circle"></i>
+                <span><strong>{{ $unpaidCount }} {{ $unpaidCount === 1 ? 'cita atendida' : 'citas atendidas' }} sin cobrar</strong> en los últimos 7 días.</span>
+                @if(($filters['status'] ?? '') !== 'sin_cobrar')<a href="{{ route('appointments.index', ['status' => 'sin_cobrar']) }}" class="btn btn-sm btn-warning ms-auto">Ver cuáles</a>@endif
+            </div>
+        @endif
         <form method="GET" class="card border-0 shadow-sm mb-3">
             <div class="card-body py-3">
                 <div class="row g-2 align-items-end">
@@ -32,6 +39,7 @@
                         <label class="form-label small mb-1">Estado</label>
                         <select name="status" class="form-select">
                             <option value="">Todos</option>
+                            <option value="sin_cobrar" {{ ($filters['status'] ?? '') === 'sin_cobrar' ? 'selected' : '' }}>Atendidas sin cobrar</option>
                             @foreach(\App\Models\Appointment::STATUSES as $key => $meta)
                                 <option value="{{ $key }}" {{ ($filters['status'] ?? '') === $key ? 'selected' : '' }}>{{ $meta[0] }}</option>
                             @endforeach
@@ -93,8 +101,10 @@
                                                 @endforeach
                                             </ul>
                                         </div>
+                                        @if($appt->isUnpaid())<div class="appt-unpaid small mt-1"><i class="bi bi-exclamation-circle"></i> Sin cobrar</div>@endif
                                     </td>
-                                    <td class="text-end pe-3">
+                                    <td class="text-end pe-3 text-nowrap">
+                                        @include('scheduling.appointments._flow', ['appt' => $appt])
                                         <a href="{{ route('appointments.edit', $appt) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
                                         <form action="{{ route('appointments.destroy', $appt) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Eliminar esta cita?')">
                                             @csrf

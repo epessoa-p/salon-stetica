@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
+    use \App\Http\Controllers\Concerns\CreatesPendingOptions;
+
     public function index(Request $request)
     {
         $authUser = auth()->user();
@@ -135,8 +137,8 @@ class ProductController extends Controller
         return $request->validate([
             'company_id'          => ['nullable', 'exists:companies,id'],
             // Un id existente, o «new:NOMBRE» (escrito en el buscador): se crea al guardar.
-            'product_category_id' => ['nullable', $this->metaRule('product_categories', 'La categoría')],
-            'brand_id'            => ['nullable', $this->metaRule('brands', 'La marca')],
+            'product_category_id' => ['nullable', $this->pendingOptionRule('product_categories', 'La categoría', 'product-categories.create')],
+            'brand_id'            => ['nullable', $this->pendingOptionRule('brands', 'La marca', 'brands.create')],
             'name'                => ['required', 'string', 'max:255'],
             'sku'                 => ['nullable', 'string', 'max:100'],
             'description'         => ['nullable', 'string'],
@@ -157,42 +159,16 @@ class ProductController extends Controller
         ];
     }
 
-    /** Regla para categoría/marca: id existente o «new:NOMBRE» (2 a 255 caracteres). */
-    protected function metaRule(string $table, string $label): \Closure
-    {
-        return function (string $attribute, $value, \Closure $fail) use ($table, $label) {
-            $value = (string) $value;
-            if (str_starts_with($value, 'new:')) {
-                $len = mb_strlen(trim(mb_substr($value, 4)));
-                if ($len < 2 || $len > 255) $fail("$label nueva debe tener entre 2 y 255 caracteres.");
-                return;
-            }
-            if (!ctype_digit($value) || \Illuminate\Support\Facades\DB::table($table)->where('id', $value)->doesntExist()) {
-                $fail("$label elegida no es válida.");
-            }
-        };
-    }
-
-    /** Pendiente → id: crea la categoría/marca escrita (o usa la que ya exista con ese nombre). */
+    /** Categoría y marca escritas en el buscador («new:NOMBRE»): se crean al guardar. */
     protected function createPendingMeta(array $data, int $companyId): array
     {
-        foreach ((['product_category_id' => ProductCategory::class, 'brand_id' => Brand::class]) as $field => $model) {
-            $value = (string) ($data[$field] ?? '');
-            if (!str_starts_with($value, 'new:')) continue;
-            $name = mb_strtoupper(preg_replace('/\s+/u', ' ', trim(mb_substr($value, 4))));
-            $row = $model::where('company_id', $companyId)->where('name', $name)->first()
-                ?? $model::create(['company_id' => $companyId, 'name' => $name, 'active' => true, 'created_by' => auth()->id()]);
-            if (!$row->active) $row->update(['active' => true]);
-            $data[$field] = $row->id;
-        }
-
-        return $data;
+        return $this->createPendingOptions($data, ['product_category_id' => ProductCategory::class, 'brand_id' => Brand::class], $companyId);
     }
 
     protected function assertMetaBelongsToCompany(array $data, int $companyId): void
     {
         foreach (['product_category_id', 'brand_id'] as $field) {
-            if (str_starts_with((string) ($data[$field] ?? ''), 'new:')) unset($data[$field]);
+            if ($this->isPendingOption($data[$field] ?? '')) unset($data[$field]);
         }
         if (!empty($data['product_category_id']) && ProductCategory::whereKey($data['product_category_id'])->where('company_id', $companyId)->doesntExist()) {
             abort(422, 'La categoría no pertenece a la empresa.');

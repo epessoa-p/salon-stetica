@@ -83,7 +83,7 @@
                 </div>
             </div>
             <div class="form-check form-switch mt-3">
-                <input class="form-check-input" type="checkbox" name="active" value="1" id="c-active" @checked(old('active', $coupon->active))>
+                <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="c-active" @checked(old('active', $coupon->active))>
                 <label class="form-check-label" for="c-active">Activo</label>
             </div>
             <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Guardar cupón</button>

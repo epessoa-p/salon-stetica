@@ -36,25 +36,30 @@
                         <input type="text" name="sku" class="form-control no-uppercase" value="{{ old('sku', $product?->sku) }}" placeholder="Auto">
                     </div>
 
+                    @php
+                        $me = auth()->user();
+                        $canNewCategory = $me->hasPermissionInCompany('product-categories.create', $me->getCurrentCompany());
+                        $canNewBrand = $me->hasPermissionInCompany('brands.create', $me->getCurrentCompany());
+                    @endphp
                     <div class="col-md-4">
                         <label class="form-label">Categoría</label>
-                        <select data-search data-create-later="categoría" name="product_category_id" id="product_category_id" class="form-select" data-selected="{{ old('product_category_id', $product?->product_category_id) }}">
+                        <select data-search @if($canNewCategory) data-create-later="categoría" @endif name="product_category_id" id="product_category_id" class="form-select" data-selected="{{ old('product_category_id', $product?->product_category_id) }}">
                             <option value="">Sin categoría</option>
                             @php($pending = (string) old('product_category_id'))
                             @if(str_starts_with($pending, 'new:'))<option value="{{ $pending }}" selected>{{ mb_substr($pending, 4) }}</option>@endif
                             @foreach($categories as $cat)<option value="{{ $cat->id }}" {{ (string) old('product_category_id', $product?->product_category_id) === (string) $cat->id ? 'selected' : '' }}>{{ $cat->name }}</option>@endforeach
                         </select>
-                        <small class="form-text gl-later-note d-block" data-idle="¿No está? Escribe la categoría y se guardará automáticamente al guardar el producto."></small>
+                        @if($canNewCategory)<small class="form-text gl-later-note d-block" data-idle="¿No está? Escribe la categoría y se guardará automáticamente al guardar el producto."></small>@endif
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Marca</label>
-                        <select data-search data-create-later="marca" name="brand_id" id="brand_id" class="form-select" data-selected="{{ old('brand_id', $product?->brand_id) }}">
+                        <select data-search @if($canNewBrand) data-create-later="marca" @endif name="brand_id" id="brand_id" class="form-select" data-selected="{{ old('brand_id', $product?->brand_id) }}">
                             <option value="">Sin marca</option>
                             @php($pending = (string) old('brand_id'))
                             @if(str_starts_with($pending, 'new:'))<option value="{{ $pending }}" selected>{{ mb_substr($pending, 4) }}</option>@endif
                             @foreach($brands as $br)<option value="{{ $br->id }}" {{ (string) old('brand_id', $product?->brand_id) === (string) $br->id ? 'selected' : '' }}>{{ $br->name }}</option>@endforeach
                         </select>
-                        <small class="form-text gl-later-note d-block" data-idle="¿No está? Escribe la marca y se guardará automáticamente al guardar el producto."></small>
+                        @if($canNewBrand)<small class="form-text gl-later-note d-block" data-idle="¿No está? Escribe la marca y se guardará automáticamente al guardar el producto."></small>@endif
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">Unidad</label>

@@ -55,7 +55,7 @@ class AgendaController extends ApiController
         $companyId = $this->company()->id;
         $branchId = $all && !$personalId ? \App\Support\BranchFilter::resolve($companyId, $data['branch_id'] ?? null) : null;
 
-        $items = Appointment::with(['client', 'service', 'specialist', 'branch'])
+        $items = Appointment::with(['client', 'service', 'specialist', 'branch', 'sale'])
             ->where('company_id', $companyId)
             ->when($personalId, fn ($q) => $q->where('personal_id', $personalId))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
@@ -159,6 +159,41 @@ class AgendaController extends ApiController
     }
 
     /**
+     * Cobro de una cita, listo para el punto de venta: cliente, profesional y
+     * servicios (también las otras citas del cliente ese día en atención). Al
+     * vender, la app manda `appointment_ids` y las citas quedan completadas.
+     */
+    public function checkout(Appointment $appointment): JsonResponse
+    {
+        if ($r = $this->planMissing('sales')) {
+            return $r;
+        }
+        if (!$this->can('sales.create')) {
+            return $this->forbidden('No tienes permiso para cobrar.');
+        }
+        $company = $this->company();
+        if ($appointment->company_id !== $company->id) {
+            return $this->fail(404, 'not_found', 'Cita no encontrada.');
+        }
+
+        $data = \App\Http\Controllers\Sales\PosController::fromAppointment($appointment->id, $company->id, app(\App\Http\Controllers\Sales\PosController::class)->catalog($company));
+        if (!empty($data['error'])) {
+            return $this->fail(422, 'not_chargeable', $data['error']);
+        }
+
+        return response()->json([
+            'ids'         => $data['ids'],
+            'message'     => $data['message'],
+            'client'      => $data['old']['client_id'] ? ['id' => $data['old']['client_id'], 'name' => $data['old']['client_name']] : null,
+            'personal_id' => $data['old']['personal_id'],
+            'branch_id'   => $data['old']['branch_id'],
+            'lines'       => collect($data['old']['items'])->map(fn ($i) => [
+                'service_id' => $i['service_id'], 'name' => $i['name'], 'price' => $i['unit_price'], 'personal_id' => $i['personal_id'],
+            ])->values(),
+        ]);
+    }
+
+    /**
      * Reprograma una cita (fecha, hora, duración y profesional). Mismas
      * reglas que la web: choque = 422; fuera de horario = 422 con
      * `errors.outside_schedule` y se reenvía con force_outside.
@@ -224,6 +259,9 @@ class AgendaController extends ApiController
             'service'          => $a->service ? ['id' => $a->service->id, 'name' => $a->service->name] : null,
             'personal'         => $a->specialist ? ['id' => $a->specialist->id, 'name' => $a->specialist->full_name] : null,
             'branch'           => $a->relationLoaded('branch') ? $a->branch?->name : null,
+            // Cobro: la venta con que se cobró, o si quedó atendida sin cobrar.
+            'sale'             => $a->sale_id ? ['id' => $a->sale_id, 'number' => $a->sale?->sale_number] : null,
+            'unpaid'           => $a->isUnpaid(),
         ];
     }
 }

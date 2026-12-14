@@ -76,7 +76,7 @@
                 </div>
             </div>
             <div class="form-check form-switch mt-3">
-                <input class="form-check-input" type="checkbox" name="active" value="1" id="p-active" @checked(old('active', $promotion->active))>
+                <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="p-active" @checked(old('active', $promotion->active))>
                 <label class="form-check-label" for="p-active">Activa</label>
             </div>
             <button class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> Guardar promoción</button>

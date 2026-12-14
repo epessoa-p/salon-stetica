@@ -80,7 +80,7 @@
                     </div>
                     <div class="col-12">
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="active" value="1" {{ old('active', $client?->active ?? true) ? 'checked' : '' }}>
+                            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" {{ old('active', $client?->active ?? true) ? 'checked' : '' }}>
                             <label class="form-check-label">Cliente activo</label>
                         </div>
                     </div>

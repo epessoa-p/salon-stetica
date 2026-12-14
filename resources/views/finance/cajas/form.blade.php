@@ -58,7 +58,7 @@
 
                     <div class="col-12">
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="active" value="1"
+                            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1"
                                 {{ old('active', $caja?->active ?? true) ? 'checked' : '' }}>
                             <label class="form-check-label">Caja activa</label>
                         </div>

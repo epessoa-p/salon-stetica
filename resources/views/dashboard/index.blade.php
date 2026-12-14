@@ -139,10 +139,17 @@
                             <h6 class="fw-bold mb-0"><i class="bi bi-calendar-week"></i> Citas de hoy</h6>
                             <a href="{{ route('appointments.index') }}" class="btn btn-sm btn-outline-secondary">Ver todas</a>
                         </div>
+                        @if($citasSinCobrar ?? 0)
+                            <a href="{{ route('appointments.index', ['status' => 'sin_cobrar']) }}" class="d-flex align-items-center gap-2 mx-3 mb-3 px-3 py-2 rounded-3 text-decoration-none" style="background:#fef3c7;color:#92400e;">
+                                <i class="bi bi-exclamation-circle"></i>
+                                <span><strong>{{ $citasSinCobrar }} {{ $citasSinCobrar === 1 ? 'cita atendida' : 'citas atendidas' }} sin cobrar</strong> en los últimos 7 días</span>
+                                <i class="bi bi-chevron-right ms-auto"></i>
+                            </a>
+                        @endif
                         <div class="table-responsive">
                             <table class="table align-middle mb-0">
                                 <thead class="table-light">
-                                    <tr><th class="ps-3">Hora</th><th>Cliente</th><th>Servicio</th><th>Especialista</th><th class="text-center pe-3">Estado</th></tr>
+                                    <tr><th class="ps-3">Hora</th><th>Cliente</th><th>Servicio</th><th>Especialista</th><th class="text-center">Estado</th><th class="text-end pe-3"></th></tr>
                                 </thead>
                                 <tbody>
                                     @forelse($citasHoyList as $cita)
@@ -151,10 +158,11 @@
                                             <td>{{ $cita->client?->full_name ?? '—' }}</td>
                                             <td>{{ $cita->service?->name ?? '—' }}</td>
                                             <td>{{ $cita->specialist?->full_name ?? '—' }}</td>
-                                            <td class="text-center pe-3"><span class="badge {{ $cita->statusBadge() }}">{{ $cita->statusLabel() }}</span></td>
+                                            <td class="text-center"><span class="badge {{ $cita->statusBadge() }}">{{ $cita->statusLabel() }}</span></td>
+                                            <td class="text-end pe-3 text-nowrap">@include('scheduling.appointments._flow', ['appt' => $cita])</td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="5" class="text-center py-4 text-muted">No hay citas programadas para hoy.</td></tr>
+                                        <tr><td colspan="6" class="text-center py-4 text-muted">No hay citas programadas para hoy.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

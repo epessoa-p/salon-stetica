@@ -794,6 +794,7 @@
             tip: state.tip,
             notes: state.notes || null,
             quote_id: C.quoteId || null,
+            appointment_ids: (C.appointmentIds || []).length ? C.appointmentIds : null,
             items: state.lines.map((l) => ({
                 service_id: l.kind === 'service' ? l.id : null,
                 product_id: l.kind === 'product' ? l.id : null,
@@ -817,7 +818,8 @@
             if (value === null || value === undefined || value === '') return;
             fields.push(`<input type="hidden" name="${name}" value="${esc(value)}">`);
         };
-        Object.keys(data).forEach((k) => { if (k !== 'items' && k !== 'payments') add(k, data[k]); });
+        Object.keys(data).forEach((k) => { if (k !== 'items' && k !== 'payments' && k !== 'appointment_ids') add(k, data[k]); });
+        (data.appointment_ids || []).forEach((id, i) => add(`appointment_ids[${i}]`, id));
         data.items.forEach((it, i) => Object.keys(it).forEach((k) => add(`items[${i}][${k}]`, it[k])));
         (data.payments || []).forEach((p, i) => Object.keys(p).forEach((k) => add(`payments[${i}][${k}]`, p[k])));
         $('pos-hidden').innerHTML = fields.join('');

@@ -65,7 +65,9 @@ class DashboardController extends Controller
             $data['citasHoy'] = $onBranch(Appointment::whereDate('starts_at', $today))->count();
             $data['citasPendientes'] = $onBranch(Appointment::whereDate('starts_at', $today))
                 ->whereIn('status', ['pendiente', 'confirmada'])->count();
-            $data['citasHoyList'] = $onBranch(Appointment::with(['client', 'service', 'specialist'])
+            // Atendidas sin cobrar en los últimos 7 días.
+            $data['citasSinCobrar'] = $onBranch(Appointment::unpaid()->where('starts_at', '>=', now()->subDays(7)->startOfDay()))->count();
+            $data['citasHoyList'] = $onBranch(Appointment::with(['client', 'service', 'specialist', 'sale'])
                 ->whereDate('starts_at', $today))
                 ->orderBy('starts_at')
                 ->limit(8)

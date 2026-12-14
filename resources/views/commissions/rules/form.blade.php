@@ -103,7 +103,7 @@
 
                     <div class="col-12">
                         <div class="form-check form-switch">
-                            <input class="form-check-input" type="checkbox" name="active" value="1" id="active" @checked(old('active', $rule->active))>
+                            <input type="hidden" name="active" value="0"><input class="form-check-input" type="checkbox" name="active" value="1" id="active" @checked(old('active', $rule->active))>
                             <label class="form-check-label" for="active">Activa</label>
                         </div>
                         <small class="text-muted">Una regla inactiva se conserva pero no se aplica.</small>

@@ -39,12 +39,14 @@ class AppointmentController extends Controller
         // Sucursal elegida (la misma del Panel y Reportes).
         $branchId = BranchFilter::current($request, $companyId);
 
-        $query = Appointment::with(['client', 'service', 'specialist', 'branch'])
+        $query = Appointment::with(['client', 'service', 'specialist', 'branch', 'sale'])
             ->where('company_id', $companyId)
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->orderBy('starts_at', 'desc');
 
-        if ($status && array_key_exists($status, Appointment::STATUSES)) {
+        if ($status === 'sin_cobrar') {
+            $query->unpaid();
+        } elseif ($status && array_key_exists($status, Appointment::STATUSES)) {
             $query->where('status', $status);
         }
         if ($date) {
@@ -58,6 +60,10 @@ class AppointmentController extends Controller
             'appointments' => $query->paginate(15)->withQueryString(),
             'noCompany' => false,
             'filters' => compact('status', 'date', 'search'),
+            // Atendidas sin cobrar en los últimos 7 días (aviso arriba de la lista).
+            'unpaidCount' => Appointment::where('company_id', $companyId)->unpaid()
+                ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
+                ->where('starts_at', '>=', now()->subDays(7)->startOfDay())->count(),
             'branches' => BranchFilter::options($companyId),
             'branchId' => $branchId,
         ]);
@@ -112,7 +118,10 @@ class AppointmentController extends Controller
             'service' => $a->service?->name ?? 'Servicio',
             'status_label' => $a->statusLabel(),
             'outside' => (bool) $a->outside_schedule,
-            'title' => ($a->outside_schedule ? '⚠ ' : '') . ($a->client?->full_name ?? 'Cliente') . ' · ' . ($a->service?->name ?? 'Servicio')
+            // Cobro: ligada a una venta, o atendida y aún sin cobrar.
+            'paid' => (bool) $a->sale_id,
+            'unpaid' => $a->isUnpaid(),
+            'title' => ($a->sale_id ? '✔ ' : '') . ($a->outside_schedule ? '⚠ ' : '') . ($a->client?->full_name ?? 'Cliente') . ' · ' . ($a->service?->name ?? 'Servicio')
                 . ($a->specialist ? ' · ' . $a->specialist->full_name : ''),
             'start' => $a->starts_at->toIso8601String(),
             'end' => optional($a->ends_at)->toIso8601String(),
@@ -214,7 +223,9 @@ class AppointmentController extends Controller
         $this->authorizeAppointment($appointment);
 
         try {
-            $validated = $this->appointments->prepare($this->validateData($request), $appointment->company_id, $request->boolean('force_outside'), $appointment);
+            $data = $this->validateData($request);
+            $this->appointments->assertNotPaid($appointment, $data['status'] ?? null);
+            $validated = $this->appointments->prepare($data, $appointment->company_id, $request->boolean('force_outside'), $appointment);
 
             $appointment->update($validated);
 
@@ -243,7 +254,9 @@ class AppointmentController extends Controller
             return back()->withErrors($e->errors());
         }
 
-        return back()->with('success', 'Estado de la cita actualizado.');
+        return back()->with('success', $validated['status'] === 'en_atencion'
+            ? 'Cita en atención. Cuando termine, pulsa «Cobrar» para cobrarla en el Punto de Venta.'
+            : 'Estado de la cita actualizado.');
     }
 
     public function destroy(Appointment $appointment)
