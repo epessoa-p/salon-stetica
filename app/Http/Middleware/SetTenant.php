@@ -19,7 +19,13 @@ class SetTenant
 
         if (auth()->check()) {
             $user = auth()->user();
-            $tenancy->set($user->is_super_admin ? null : $user->getCurrentCompany()?->id);
+            $companyId = $user->is_super_admin ? null : $user->getCurrentCompany()?->id;
+            $tenancy->set($companyId);
+            // Último uso del salón (para Plataforma › Empresas). El contador de la
+            // campanita se pide solo cada 5 minutos con la pestaña abierta: no cuenta como uso.
+            if (!$request->routeIs('notifications.summary')) {
+                \App\Support\Activity::seen($user, $companyId, 'web');
+            }
         } else {
             $tenancy->forget();
         }

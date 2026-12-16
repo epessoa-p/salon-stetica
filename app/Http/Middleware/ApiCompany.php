@@ -58,6 +58,7 @@ class ApiCompany
 
         app()->instance('api.company', $company);
         app(Tenancy::class)->set($company->id);
+        \App\Support\Activity::seen($user, $company->id, 'app');
 
         return $next($request);
     }

@@ -103,6 +103,77 @@ Contraseña: {{ $cred['password'] }}</textarea>
         @endforeach
     </div>
 
+    @php
+        $CA = \App\Services\CompanyActivity::class;
+        $a = $activity;
+        [$levelLabel, $levelColor] = $CA::LEVELS[$a['level']];
+        $via = fn (?string $v) => $v === 'app' ? 'App' : ($v === 'web' ? 'Web' : null);
+        $quota = fn (array $q) => $q[1] !== null ? "{$q[0]} de {$q[1]}" : "{$q[0]} (sin límite)";
+    @endphp
+    <div class="row g-3 mb-3">
+        {{-- Actividad --}}
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100" data-test="activity-card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-activity" style="color: {{ $brand }}"></i> Actividad</h6>
+                        <span class="badge rounded-pill" style="background: {{ $levelColor }}">{{ $levelLabel }}</span>
+                    </div>
+                    <dl class="row small mb-0">
+                        <dt class="col-5 text-muted fw-normal">Último uso</dt>
+                        <dd class="col-7">
+                            @if($a['last_seen_at'])
+                                <span class="fw-semibold">{{ $CA::ago($a['last_seen_at']) }}</span> · {{ $a['last_seen_at']->format('d/m/Y H:i') }}
+                                <div class="text-muted"><i class="bi {{ $a['last_seen_via'] === 'app' ? 'bi-phone' : 'bi-laptop' }}"></i> {{ $a['last_seen_by'] }} · {{ $via($a['last_seen_via']) }}</div>
+                            @else <span class="text-muted">Sin registro todavía</span> @endif
+                        </dd>
+                        <dt class="col-5 text-muted fw-normal">Último inicio de sesión</dt>
+                        <dd class="col-7">
+                            @if($a['last_login_at'])
+                                {{ $a['last_login_at']->format('d/m/Y H:i') }}
+                                <div class="text-muted">{{ $a['last_login_by'] }} · {{ $via($a['last_login_via']) }}</div>
+                            @else <span class="text-muted">Sin registro todavía</span> @endif
+                        </dd>
+                        <dt class="col-5 text-muted fw-normal">Último registro</dt>
+                        <dd class="col-7">
+                            @if($a['last_record_at'])
+                                {{ $a['last_record'] }} · {{ $a['last_record_at']->format('d/m/Y H:i') }}
+                            @else <span class="text-muted">Aún no cargó datos</span> @endif
+                        </dd>
+                        <dt class="col-5 text-muted fw-normal">App móvil</dt>
+                        <dd class="col-7 mb-0">
+                            @if($a['app_used_at'])
+                                <i class="bi bi-phone text-success"></i> La usa · último uso {{ $CA::ago($a['app_used_at']) }}
+                            @else <span class="text-muted">Nadie la usa todavía</span> @endif
+                        </dd>
+                    </dl>
+                    <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Activa: usada en los últimos {{ $CA::ACTIVE_DAYS }} días · Poco uso: hasta {{ $CA::LOW_DAYS }} días · Horas del salón.</div>
+                </div>
+            </div>
+        </div>
+
+        {{-- Uso del mes y cupos del plan --}}
+        <div class="col-lg-6">
+            <div class="card border-0 shadow-sm h-100" data-test="usage-card">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-bar-chart" style="color: {{ $brand }}"></i> Uso este mes</h6>
+                    <div class="row g-2 mb-3 text-center">
+                        <div class="col-4"><div class="usage-box"><div class="fs-5 fw-bold">{{ number_format($a['month']['sales']) }}</div><div class="small text-muted">ventas</div><div class="small fw-semibold">{{ $a['month']['amount'] }}</div></div></div>
+                        <div class="col-4"><div class="usage-box"><div class="fs-5 fw-bold">{{ number_format($a['month']['appointments']) }}</div><div class="small text-muted">citas</div><div class="small">{{ $a['month']['attended'] }} atendidas</div></div></div>
+                        <div class="col-4"><div class="usage-box"><div class="fs-5 fw-bold">{{ number_format($a['month']['new_clients']) }}</div><div class="small text-muted">clientes nuevos</div></div></div>
+                    </div>
+                    <div class="small fw-semibold text-muted mb-1">Cupos del plan</div>
+                    <dl class="row small mb-0">
+                        <dt class="col-5 text-muted fw-normal">Usuarios activos</dt><dd class="col-7">{{ $quota($a['quota']['users']) }}</dd>
+                        <dt class="col-5 text-muted fw-normal">Sucursales</dt><dd class="col-7">{{ $quota($a['quota']['branches']) }}</dd>
+                        <dt class="col-5 text-muted fw-normal">Personal</dt><dd class="col-7">{{ $quota($a['quota']['personal']) }}</dd>
+                        <dt class="col-5 text-muted fw-normal">Cajas</dt><dd class="col-7 mb-0">{{ $quota($a['quota']['cajas']) }}</dd>
+                    </dl>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <div class="row g-3 mb-3">
         {{-- Acceso del administrador: siempre a mano --}}
         <div class="col-lg-6">
@@ -151,6 +222,12 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
                             <dd class="col-8">
                                 {{ $subscription->effectiveEndsAt()?->format('d/m/Y') ?? '—' }}
                                 @if($daysLeft !== null)<span class="small {{ $daysLeft < 0 ? 'text-danger' : ($daysLeft <= 7 ? 'text-warning-emphasis' : 'text-muted') }}"> · {{ $daysLeft < 0 ? 'hace ' . abs($daysLeft) . ' día(s)' : ($daysLeft === 0 ? 'hoy' : 'en ' . $daysLeft . ' día(s)') }}</span>@endif
+                            </dd>
+                            <dt class="col-4 text-muted fw-normal">Último pago</dt>
+                            <dd class="col-8">
+                                @if($activity['last_payment'])
+                                    {{ $activity['last_payment']['amount'] }}@if($activity['last_payment']['at']) · {{ $activity['last_payment']['at']->format('d/m/Y') }}@endif
+                                @else <span class="text-muted">Ninguno confirmado</span> @endif
                             </dd>
                         </dl>
                         <a href="{{ route('subscriptions.show', $company) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-cash-coin"></i> Ver pagos y renovar</a>
@@ -235,13 +312,24 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
             <div class="p-3"><h6 class="fw-bold mb-0"><i class="bi bi-people" style="color: {{ $brand }}"></i> Usuarios de la empresa</h6></div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
-                    <thead class="table-light"><tr><th class="ps-3">Usuario</th><th>Correo</th><th>Rol</th><th class="text-center">Estado</th><th class="text-end pe-3"></th></tr></thead>
+                    <thead class="table-light"><tr><th class="ps-3">Usuario</th><th>Correo</th><th>Rol</th><th>Último acceso</th><th class="text-center">Estado</th><th class="text-end pe-3"></th></tr></thead>
                     <tbody>
                         @forelse($users as $user)
                             <tr>
                                 <td class="ps-3 fw-semibold">{{ $user->name }}@if($admin && $user->id === $admin->id) <span class="badge bg-primary-subtle text-primary-emphasis">Principal</span>@endif</td>
                                 <td class="text-break">{{ $user->email }}</td>
                                 <td>{{ $roles[$user->pivot->role_id] ?? '—' }}</td>
+                                @php $ua = $userActivity[$user->id] ?? null; @endphp
+                                <td class="small" data-test="user-seen-{{ $user->id }}">
+                                    @if($ua && $ua['seen_at'])
+                                        <span class="fw-semibold">{{ $CA::ago($ua['seen_at']) }}</span>
+                                        <i class="bi {{ $ua['seen_via'] === 'app' ? 'bi-phone' : 'bi-laptop' }} text-muted" title="{{ $via($ua['seen_via']) }}"></i>
+                                    @else <span class="text-muted">Sin registro</span> @endif
+                                    <div class="text-muted">
+                                        @if($ua && $ua['login_at'])Inició sesión el {{ $ua['login_at']->format('d/m/Y H:i') }}@endif
+                                        @if($ua && $ua['app_at'])@if($ua['login_at']) · @endif<i class="bi bi-phone"></i> app {{ $CA::ago($ua['app_at']) }}@endif
+                                    </div>
+                                </td>
                                 <td class="text-center"><span class="badge {{ $user->pivot->active ? 'bg-success' : 'bg-secondary' }}">{{ $user->pivot->active ? 'Activo' : 'Inactivo' }}</span></td>
                                 <td class="text-end pe-3">
                                     <button type="button" class="btn btn-sm btn-outline-warning" title="Generar nueva contraseña" data-bs-toggle="modal" data-bs-target="#reset-password"
@@ -251,7 +339,7 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="text-center text-muted py-4">No hay usuarios en esta empresa.</td></tr>
+                            <tr><td colspan="6" class="text-center text-muted py-4">No hay usuarios en esta empresa.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -325,5 +413,10 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
     });
 })();
 </script>
+@endpush
+@push('styles')
+<style>
+    .usage-box { background: #fdf9fb; border: 1px solid var(--app-border); border-radius: 12px; padding: .55rem .3rem; height: 100%; }
+</style>
 @endpush
 @endsection

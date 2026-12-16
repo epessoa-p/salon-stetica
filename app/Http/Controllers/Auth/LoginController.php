@@ -32,6 +32,8 @@ class LoginController extends Controller
                 return back()->withErrors(['email' => 'Tu usuario ha sido desactivado']);
             }
 
+            \App\Support\Activity::login($user, 'web');
+
             if ($user->is_super_admin) {
                 session(['current_company_id' => null]);
                 return redirect()->route('dashboard');

@@ -44,6 +44,7 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken($data['device_name'], ['*'], now()->addDays(self::TOKEN_DAYS));
+        \App\Support\Activity::login($user, 'app');
 
         return response()->json([
             'token'      => $token->plainTextToken,

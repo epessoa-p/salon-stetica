@@ -22,10 +22,58 @@ class CompanyController extends Controller
         $this->middleware('check-role:super_admin');
     }
 
-    public function index()
+    /**
+     * Lista de empresas con lo más importante: suscripción, actividad y
+     * usuarios. Se filtra por texto, estado de suscripción y actividad.
+     */
+    public function index(\Illuminate\Http\Request $request, \App\Services\CompanyActivity $activity)
     {
-        $companies = Company::paginate(15);
-        return view('system.companies.index', compact('companies'));
+        $all = Company::with(['subscriptions' => fn ($q) => $q->with('plan')->latest('id')])->orderBy('name')->get();
+        $info = $activity->summaries($all);
+
+        $q = trim((string) $request->input('q'));
+        $status = $request->input('estado');
+        $level = $request->input('actividad');
+        $sort = in_array($request->input('orden'), ['nombre', 'actividad', 'vence', 'alta'], true) ? $request->input('orden') : 'nombre';
+
+        // Contadores de los filtros rápidos (sobre todas las empresas).
+        $counts = [
+            'levels'   => collect($info)->countBy('level')->all(),
+            'expiring' => collect($info)->filter(fn ($i) => $i['days_left'] !== null && $i['days_left'] <= 7)->count(),
+            'expired'  => collect($info)->filter(fn ($i) => in_array($i['status'], ['expired', 'grace'], true))->count(),
+        ];
+
+        $filtered = $all->filter(function (Company $c) use ($info, $q, $status, $level) {
+            $i = $info[$c->id];
+            if ($q !== '' && !str_contains(mb_strtolower($c->name . ' ' . $c->email . ' ' . $c->ruc . ' ' . $c->phone), mb_strtolower($q))) return false;
+            if ($status === 'por_vencer') return $i['days_left'] !== null && $i['days_left'] <= 7;
+            if ($status === 'vencidas') { if (!in_array($i['status'], ['expired', 'grace'], true)) return false; }
+            elseif ($status && $i['status'] !== $status) return false;
+            if ($level && $i['level'] !== $level) return false;
+
+            return true;
+        });
+
+        $filtered = match ($sort) {
+            'actividad' => $filtered->sortByDesc(fn ($c) => $info[$c->id]['last_activity']?->timestamp ?? 0),
+            'vence'     => $filtered->sortBy(fn ($c) => $info[$c->id]['days_left'] ?? PHP_INT_MAX),
+            'alta'      => $filtered->sortByDesc(fn ($c) => $c->created_at?->timestamp ?? 0),
+            default     => $filtered,
+        };
+
+        $page = max(1, (int) $request->input('page', 1));
+        $companies = new \Illuminate\Pagination\LengthAwarePaginator(
+            $filtered->slice(($page - 1) * 15, 15)->values(), $filtered->count(), 15, $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        return view('system.companies.index', [
+            'companies' => $companies,
+            'info'      => $info,
+            'counts'    => $counts,
+            'total'     => $all->count(),
+            'filters'   => ['q' => $q, 'estado' => $status, 'actividad' => $level, 'orden' => $sort],
+        ]);
     }
 
     public function create()
@@ -95,7 +143,11 @@ class CompanyController extends Controller
         $count = fn (string $table) => DB::table($table)->where('company_id', $company->id)
             ->when(\Illuminate\Support\Facades\Schema::hasColumn($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->count();
 
+        $activity = app(\App\Services\CompanyActivity::class);
+
         return view('system.companies.show', [
+            'activity'     => $activity->detail($company),
+            'userActivity' => $activity->users($company),
             'company'      => $company,
             'users'        => $users,
             'roles'        => $roles,
