@@ -88,6 +88,7 @@
                 <thead>
                     <tr>
                         <th class="ps-3">Empresa</th>
+                        <th class="text-nowrap">Creada</th>
                         <th>Suscripción</th>
                         <th>Actividad</th>
                         <th class="text-center">Usuarios</th>
@@ -107,8 +108,14 @@
                                 <a href="{{ route('companies.show', $company) }}" class="fw-bold text-decoration-none text-body">{{ $company->name }}</a>
                                 @unless($company->active)<span class="badge bg-danger ms-1">Inactiva</span>@endunless
                                 <div class="small text-muted">
-                                    {{ collect([$country, $i['currency'], $company->created_at ? 'desde ' . $company->created_at->format('d/m/Y') : null])->filter()->implode(' · ') }}
+                                    {{ collect([$country, $i['currency']])->filter()->implode(' · ') }}
                                 </div>
+                            </td>
+                            <td class="text-nowrap" data-test="created-{{ $company->id }}">
+                                @if($company->created_at)
+                                    <div class="small fw-semibold">{{ $company->created_at->format('d/m/Y') }}</div>
+                                    <div class="small text-muted">{{ $company->created_at->locale('es')->diffForHumans() }}</div>
+                                @else <span class="text-muted">—</span> @endif
                             </td>
                             <td>
                                 <div class="small fw-semibold">{{ $i['subscription']?->plan?->name ?? 'Sin plan' }}</div>
@@ -150,7 +157,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="text-center text-muted py-5">Ninguna empresa coincide con los filtros.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-5">Ninguna empresa coincide con los filtros.</td></tr>
                     @endforelse
                 </tbody>
             </table>

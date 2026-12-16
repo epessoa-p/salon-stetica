@@ -257,6 +257,13 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
                 <div class="card-body">
                     <h6 class="fw-bold mb-2"><i class="bi bi-shop" style="color: {{ $brand }}"></i> Datos del salón</h6>
                     <dl class="row small mb-0">
+                        <dt class="col-4 text-muted fw-normal">Creada el</dt>
+                        <dd class="col-8" data-test="company-created">
+                            @if($company->created_at)
+                                {{ $company->created_at->format('d/m/Y H:i') }}
+                                <span class="text-muted">· {{ $company->created_at->locale('es')->diffForHumans() }}</span>
+                            @else — @endif
+                        </dd>
                         <dt class="col-4 text-muted fw-normal">NIT / RUC</dt><dd class="col-8">{{ $company->ruc ?: '—' }}</dd>
                         <dt class="col-4 text-muted fw-normal">Correo</dt><dd class="col-8 text-break">@if($company->email)<a href="mailto:{{ $company->email }}">{{ $company->email }}</a>@else — @endif</dd>
                         <dt class="col-4 text-muted fw-normal">Teléfono</dt>
