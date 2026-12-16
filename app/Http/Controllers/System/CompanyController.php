@@ -144,8 +144,14 @@ class CompanyController extends Controller
             ->when(\Illuminate\Support\Facades\Schema::hasColumn($table, 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))->count();
 
         $activity = app(\App\Services\CompanyActivity::class);
+        $subscription = $company->currentSubscription()?->load('plan');
+        // El pago que cubre el último periodo: el que se puede corregir desde aquí con «Cambiar periodo».
+        $periodPayment = $subscription?->payments()->where('status', 'confirmed')
+            ->whereNotNull('period_start')->whereNotNull('period_end')
+            ->orderByDesc('period_end')->orderByDesc('id')->first();
 
         return view('system.companies.show', [
+            'periodPayment' => $periodPayment,
             'activity'     => $activity->detail($company),
             'userActivity' => $activity->users($company),
             'company'      => $company,
@@ -153,7 +159,7 @@ class CompanyController extends Controller
             'roles'        => $roles,
             'admin'        => $admin,
             'setting'      => CompanySetting::firstOrNew(['company_id' => $company->id]),
-            'subscription' => $company->currentSubscription()?->load('plan'),
+            'subscription' => $subscription,
             'branches'     => \App\Models\Branch::withoutGlobalScopes()->whereNull('deleted_at')->where('company_id', $company->id)
                 ->with('warehouse')->withCount(['cajas', 'personals'])->orderBy('id')->get(),
             'stats'        => [

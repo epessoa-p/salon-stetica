@@ -185,8 +185,12 @@
                                     <td>
                                         {{ $p->reference ?: '—' }}
                                         @if($p->proof)<a href="{{ asset('storage/'.$p->proof) }}" target="_blank" class="ms-1"><i class="bi bi-paperclip"></i></a>@endif
+                                        @if($p->notes)<i class="bi bi-chat-left-text text-muted ms-1" title="{{ $p->notes }}" data-test="notes-{{ $p->id }}"></i>@endif
                                     </td>
-                                    <td class="small">{{ $p->period_start ? $p->period_start->format('d/m/y').' → '.$p->period_end->format('d/m/y') : '—' }}</td>
+                                    <td class="small" data-test="period-{{ $p->id }}">
+                                        {{ $p->period_start ? $p->period_start->format('d/m/y').' → '.$p->period_end->format('d/m/y') : '—' }}
+                                        @if($p->period_start && $p->period_end)<div class="text-muted">{{ (int) $p->period_start->diffInDays($p->period_end) }} días</div>@endif
+                                    </td>
                                     <td class="text-center">
                                         <span class="badge {{ ['pending'=>'bg-warning text-dark','confirmed'=>'bg-success','rejected'=>'bg-danger'][$p->status] ?? 'bg-secondary' }}">
                                             {{ ['pending'=>'Pendiente','confirmed'=>'Confirmado','rejected'=>'Rechazado'][$p->status] ?? $p->status }}
@@ -202,6 +206,9 @@
                                                 @csrf
                                                 <button class="btn btn-sm btn-outline-danger" title="Rechazar"><i class="bi bi-x-lg"></i></button>
                                             </form>
+                                        @endif
+                                        @if($p->periodEditable())
+                                            @include('system.subscriptions._period_button', ['payment' => $p, 'subscription' => $subscription, 'payments' => $payments])
                                         @endif
                                         {{-- Eliminar: el aviso dice qué pasará; si es grave (quedaría vencida o en gracia) no se permite. --}}
                                         @php $impact = $impacts[$p->id]; @endphp
@@ -226,6 +233,8 @@
         </div>
     @endif
 </div>
+
+@include('system.subscriptions._period_modal')
 
 {{-- Aviso antes de eliminar un pago --}}
 <div class="modal fade" id="delete-payment" tabindex="-1" aria-hidden="true">

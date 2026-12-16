@@ -57,6 +57,7 @@ Route::post('admin/subscriptions/{company}/payments', [SubscriptionPaymentContro
 Route::post('admin/subscription-payments/{payment}/confirm', [SubscriptionPaymentController::class, 'confirm'])->name('subscription-payments.confirm');
 Route::post('admin/subscription-payments/{payment}/reject', [SubscriptionPaymentController::class, 'reject'])->name('subscription-payments.reject');
 Route::delete('admin/subscription-payments/{payment}', [SubscriptionPaymentController::class, 'destroy'])->name('subscription-payments.destroy');
+Route::put('admin/subscription-payments/{payment}/period', [SubscriptionPaymentController::class, 'updatePeriod'])->name('subscription-payments.period');
 
 // Catálogo de monedas (solo super admin): de aquí cada salón elige su moneda base y las que acepta.
 Route::middleware('check-role:super_admin')->prefix('admin/currencies')->name('currencies.')->group(function () {

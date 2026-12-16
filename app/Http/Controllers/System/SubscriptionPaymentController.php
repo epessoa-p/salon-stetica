@@ -197,6 +197,82 @@ class SubscriptionPaymentController extends Controller
     }
 
     /**
+     * Cambia el periodo que cubre un pago confirmado (p. ej. un pago hecho durante la
+     * prueba quedó empezando al fin de la prueba y sumó días de más).
+     *
+     * El vencimiento de la suscripción se mueve lo mismo que el fin del periodo, y los
+     * pagos confirmados que venían a continuación se corren esos mismos días.
+     */
+    public function updatePeriod(Request $request, SubscriptionPayment $payment)
+    {
+        if ($payment->status !== 'confirmed' || !$payment->period_start || !$payment->period_end) {
+            return back()->withErrors(['error' => 'Solo se puede cambiar el periodo de un pago confirmado.']);
+        }
+
+        $validated = $request->validate([
+            'period_start' => 'required|date',
+            'period_end'   => 'required|date|after:period_start',
+            'reason'       => 'nullable|string|max:500',
+        ], [
+            'period_end.after' => 'El fin del periodo debe ser posterior al inicio.',
+        ]);
+
+        $endsAt = null;
+        DB::transaction(function () use ($payment, $validated, &$endsAt) {
+            $payment = SubscriptionPayment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            $subscription = Subscription::whereKey($payment->subscription_id)->lockForUpdate()->firstOrFail();
+
+            $oldStart = $payment->period_start->copy();
+            $oldEnd = $payment->period_end->copy();
+            $newStart = \Illuminate\Support\Carbon::parse($validated['period_start'])->startOfDay();
+            $newEnd = \Illuminate\Support\Carbon::parse($validated['period_end'])->startOfDay();
+            $delta = (int) $oldEnd->diffInDays($newEnd, false);
+
+            if ($delta !== 0) {
+                // Los pagos posteriores venían a continuación de este: se corren igual.
+                SubscriptionPayment::where('subscription_id', $payment->subscription_id)
+                    ->where('id', '!=', $payment->id)
+                    ->where('status', 'confirmed')
+                    ->whereNotNull('period_start')
+                    ->whereDate('period_start', '>=', $oldEnd->toDateString())
+                    ->get()
+                    ->each(fn ($later) => $later->update([
+                        'period_start' => $later->period_start->copy()->addDays($delta),
+                        'period_end'   => $later->period_end?->copy()->addDays($delta),
+                    ]));
+
+                $subscription->update([
+                    'ends_at' => $subscription->ends_at
+                        ? $subscription->ends_at->copy()->addDays($delta)
+                        : $newEnd->copy()->endOfDay(),
+                ]);
+            }
+
+            // Queda constancia en las notas del pago.
+            $line = sprintf('Periodo cambiado de %s → %s a %s → %s por %s el %s.',
+                $oldStart->format('d/m/Y'), $oldEnd->format('d/m/Y'), $newStart->format('d/m/Y'), $newEnd->format('d/m/Y'),
+                auth()->user()?->name ?? 'sistema', now()->format('d/m/Y H:i'))
+                . (!empty($validated['reason']) ? ' Motivo: ' . $validated['reason'] : '');
+
+            $payment->update([
+                'period_start' => $newStart->toDateString(),
+                'period_end'   => $newEnd->toDateString(),
+                'notes'        => trim(($payment->notes ? $payment->notes . "\n" : '') . $line),
+            ]);
+
+            $endsAt = $subscription->fresh()->effectiveEndsAt();
+        });
+
+        $status = $payment->subscription()->first()?->computedStatus();
+        $message = 'Periodo actualizado.' . ($endsAt ? ' La suscripción vence el ' . $endsAt->format('d/m/Y') . '.' : '');
+        if (in_array($status, ['expired', 'grace'], true)) {
+            $message .= $status === 'expired' ? ' Atención: quedó vencida y el salón está bloqueado.' : ' Atención: quedó en periodo de gracia (solo consulta).';
+        }
+
+        return back()->with('success', $message);
+    }
+
+    /**
      * Aplica la confirmación: marca el pago y extiende la suscripción.
      */
     protected function applyConfirmation(SubscriptionPayment $payment): void

@@ -816,13 +816,14 @@ class Manual
             [
                 'id' => 'plataforma-empresas', 'module' => 'plataforma', 'title' => 'Empresas, planes y suscripciones',
                 'summary' => 'Alta de salones, su plan y su vigencia.',
-                'keywords' => 'empresa plan suscripción monedas usuarios roles super admin actividad último acceso inicio de sesión inactiva vence',
+                'keywords' => 'empresa plan suscripción periodo prueba días pago corregir vencimiento monedas usuarios roles super admin actividad último acceso inicio de sesión inactiva vence',
                 'web' => ['where' => 'Plataforma', 'route' => 'companies.index', 'steps' => [
                     'Empresas: crea el salón con su país, moneda y monedas adicionales.',
                     'La lista muestra de cada salón su plan y cuándo vence, y su actividad con un semáforo: verde si se usó en los últimos 3 días, amarillo hasta 14 días, rojo si lleva más sin uso y gris si nunca se usó. Arriba, los atajos filtran por actividad y por suscripciones que vencen o vencieron.',
                     'Al abrir un salón ves su último uso (quién y si fue por web o app), el último inicio de sesión, el último registro, si usan la app, lo vendido y las citas del mes, los cupos del plan, el último pago y el último acceso de cada usuario.',
                     'Planes: define qué módulos y límites incluye cada plan.',
                     'Suscripciones: asigna el plan a cada empresa, su vencimiento y excepciones.',
+                    'Los días de prueba se copian del plan al asignarlo: cambiar el plan después no toca las suscripciones que ya existen. Si un pago quedó cubriendo días de más (por ejemplo, se pagó durante la prueba y el mes empezó al terminarla), usa «Cambiar periodo» en el historial de pagos o en la ficha de la empresa: eliges desde y hasta (o «Desde la fecha de pago») y el vencimiento se ajusta solo; el cambio queda anotado en el pago.',
                     'Roles y Usuarios: permisos de cada rol y cuentas de acceso.',
                 ]],
                 'req' => ['super' => true],

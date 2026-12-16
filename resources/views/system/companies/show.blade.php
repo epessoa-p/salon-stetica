@@ -229,8 +229,20 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
                                     {{ $activity['last_payment']['amount'] }}@if($activity['last_payment']['at']) · {{ $activity['last_payment']['at']->format('d/m/Y') }}@endif
                                 @else <span class="text-muted">Ninguno confirmado</span> @endif
                             </dd>
+                            @if($periodPayment)
+                                <dt class="col-4 text-muted fw-normal">Periodo pagado</dt>
+                                <dd class="col-8" data-test="company-period">
+                                    {{ $periodPayment->period_start->format('d/m/Y') }} → {{ $periodPayment->period_end->format('d/m/Y') }}
+                                    <span class="text-muted">· {{ (int) $periodPayment->period_start->diffInDays($periodPayment->period_end) }} días</span>
+                                </dd>
+                            @endif
                         </dl>
-                        <a href="{{ route('subscriptions.show', $company) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-cash-coin"></i> Ver pagos y renovar</a>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="{{ route('subscriptions.show', $company) }}" class="btn btn-outline-primary btn-sm"><i class="bi bi-cash-coin"></i> Ver pagos y renovar</a>
+                            @if($periodPayment)
+                                @include('system.subscriptions._period_button', ['payment' => $periodPayment, 'subscription' => $subscription, 'label' => 'Cambiar periodo', 'class' => 'btn btn-outline-secondary btn-sm'])
+                            @endif
+                        </div>
                     @else
                         <p class="text-muted small mb-2">Sin plan asignado: el salón no puede usar el sistema.</p>
                         <a href="{{ route('subscriptions.show', $company) }}" class="btn btn-primary btn-sm">Asignar plan</a>
@@ -364,6 +376,10 @@ Contraseña: la que te entregamos al crear tu cuenta</textarea>
 </div>
 
 {{-- Confirmar: nueva contraseña --}}
+@if($periodPayment)
+    @include('system.subscriptions._period_modal')
+@endif
+
 <div class="modal fade" id="reset-password" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <form class="modal-content border-0 shadow" method="POST" id="reset-password-form">
