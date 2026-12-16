@@ -136,7 +136,7 @@
 </style>
 
 <div class="app-shell d-flex">
-    <aside class="app-sidebar">
+    <aside class="app-sidebar" id="appSidebar">
         <div class="sidebar-brand">
             <button class="btn btn-link p-0 me-2 d-lg-none text-dark" type="button" data-bs-toggle="offcanvas" data-bs-target="#appSidebarMobile" aria-controls="appSidebarMobile">
                 <i class="bi bi-list fs-4"></i>
@@ -167,6 +167,11 @@
             <div class="container-fluid px-0">
                 <div class="d-flex align-items-center gap-3">
                     <button class="btn btn-icon d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#appSidebarMobile" aria-controls="appSidebarMobile">
+                        <i class="bi bi-list"></i>
+                    </button>
+                    {{-- Escritorio: oculta el menú y deja la barra de íconos (o lo vuelve a mostrar). --}}
+                    <button class="btn btn-icon d-none d-lg-grid" type="button" id="navCollapseToggle" data-test="nav-toggle"
+                            title="Ocultar menú" aria-label="Ocultar o mostrar el menú" aria-controls="appSidebar">
                         <i class="bi bi-list"></i>
                     </button>
                     @php
@@ -1001,6 +1006,87 @@
             margin-top: -16px;
         }
     }
+
+    /* ── Menú plegado (botón ☰ de escritorio): barra angosta de íconos ── */
+    .app-sidebar { transition: width .2s ease, flex-basis .2s ease, padding .2s ease; }
+
+    @media (min-width: 992px) {
+        html.sidebar-collapsed .app-sidebar {
+            width: 64px;
+            flex-basis: 64px;
+            padding: 10px 6px 20px;
+            overflow-x: hidden;
+        }
+        html.sidebar-collapsed .sidebar-brand { justify-content: center; padding: 6px 0 10px; }
+        html.sidebar-collapsed .sidebar-brand > div:not(.brand-logo):not(.brand-icon),
+        html.sidebar-collapsed .app-sidebar .sidebar-section-title,
+        html.sidebar-collapsed .app-sidebar .nav-text,
+        html.sidebar-collapsed .app-sidebar .nav-chevron,
+        html.sidebar-collapsed .app-sidebar .nav-section .collapse,
+        html.sidebar-collapsed .app-sidebar .nav-section .collapsing { display: none !important; }
+
+        /* Principal: solo el ícono, centrado */
+        html.sidebar-collapsed .app-sidebar > ul .app-link {
+            display: grid;
+            place-items: center;
+            padding: 8px 0;
+            font-size: 1.05rem;
+        }
+        html.sidebar-collapsed .app-sidebar .app-link:hover { transform: none; }
+
+        /* Cada sección: un botón cuadrado con su ícono en su color */
+        html.sidebar-collapsed .app-sidebar .nav-section {
+            margin: 0 2px 6px;
+            border-radius: 10px;
+        }
+        html.sidebar-collapsed .app-sidebar .nav-section-toggle,
+        html.sidebar-collapsed .app-sidebar .nav-section-toggle[aria-expanded="true"] {
+            justify-content: center;
+            padding: 9px 0;
+            font-size: 1.05rem;
+            color: var(--sec);
+            background: color-mix(in srgb, var(--sec) 12%, #ffffff);
+        }
+        html.sidebar-collapsed .app-sidebar .nav-section-label i { margin: 0 !important; }
+        /* Sección de la pantalla actual (o con su menú abierto): a todo color */
+        html.sidebar-collapsed .app-sidebar .nav-section.is-current .nav-section-toggle,
+        html.sidebar-collapsed .app-sidebar .nav-section-toggle.is-open {
+            color: #ffffff;
+            background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 88%, #ffffff) 0%, var(--sec) 100%);
+        }
+    }
+
+    /* Menú flotante de una sección con la barra plegada */
+    .nav-flyout {
+        position: fixed;
+        z-index: 1045;
+        min-width: 210px;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+        background: #ffffff;
+        border: 1px solid color-mix(in srgb, var(--sec) 25%, transparent);
+        border-radius: 10px;
+        box-shadow: 0 12px 30px -8px rgba(0, 0, 0, .25);
+        animation: navFlyIn .12s ease-out;
+    }
+    .nav-flyout[hidden] { display: none; }
+    .nav-flyout-title {
+        padding: 8px 12px;
+        font-size: .7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: #ffffff;
+        background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 88%, #ffffff) 0%, var(--sec) 100%);
+    }
+    .nav-flyout .nav-section-items { padding: 4px; }
+    .nav-flyout .app-link { color: #4b5563; padding: 6px 10px; white-space: nowrap; }
+    .nav-flyout .app-link i { color: var(--sec); }
+    .nav-flyout .app-link:hover { background: color-mix(in srgb, var(--sec) 10%, #ffffff); color: #111827; transform: none; }
+    .nav-flyout .app-link.active { background: color-mix(in srgb, var(--sec) 14%, #ffffff); color: var(--sec); box-shadow: none; font-weight: 600; }
+    .nav-flyout .app-link.active i { color: var(--sec); }
+    .nav-flyout .app-link.disabled { color: #9ca3af; }
+    @keyframes navFlyIn { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
 </style>
 @endpush
 

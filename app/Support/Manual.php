@@ -147,6 +147,7 @@ class Manual
                 'web' => ['where' => 'Menú lateral', 'steps' => [
                     'Entra con tu correo y contraseña.',
                     'A la izquierda está el menú: cada sección (Agenda, Ventas, Caja…) se abre y se cierra con un clic. Solo ves lo que tu cargo te permite.',
+                    '¿Necesitas más espacio? El botón ☰ de la barra de arriba oculta el menú y deja solo una barra de íconos, uno de color por sección. Pasa el mouse o haz clic en un ícono para ver sus pantallas; toca ☰ otra vez para mostrar el menú completo.',
                     'Arriba a la derecha están tus accesos rápidos (abrir caja, marcar entrada) y tu perfil, donde cambias la contraseña o cierras sesión.',
                     'Si trabajas en más de un salón, elige el salón activo desde tu perfil.',
                 ]],

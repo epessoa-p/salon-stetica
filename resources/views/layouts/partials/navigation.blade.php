@@ -175,21 +175,21 @@
 <div class="sidebar-section-title">Principal</div>
 <ul class="nav flex-column gap-1 mb-2">
     <li class="nav-item">
-        <a class="nav-link app-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
-            <i class="bi bi-house"></i> Dashboard
+        <a class="nav-link app-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}" title="Dashboard">
+            <i class="bi bi-house"></i> <span class="nav-text">Dashboard</span>
         </a>
     </li>
     {{-- Para quien tiene ficha de personal: marcar y ver su asistencia, sin permisos. --}}
     @if($co && \App\Models\Personal::where('company_id', $co->id)->where('user_id', $u->id)->exists())
         <li class="nav-item">
-            <a class="nav-link app-link {{ request()->routeIs('attendance.mine') ? 'active' : '' }}" href="{{ route('attendance.mine') }}">
-                <i class="bi bi-person-check"></i> Mi asistencia
+            <a class="nav-link app-link {{ request()->routeIs('attendance.mine') ? 'active' : '' }}" href="{{ route('attendance.mine') }}" title="Mi asistencia">
+                <i class="bi bi-person-check"></i> <span class="nav-text">Mi asistencia</span>
             </a>
         </li>
     @endif
     <li class="nav-item">
-        <a class="nav-link app-link {{ request()->routeIs('manual.*') ? 'active' : '' }}" href="{{ route('manual.index') }}">
-            <i class="bi bi-journal-bookmark"></i> Manual de uso
+        <a class="nav-link app-link {{ request()->routeIs('manual.*') ? 'active' : '' }}" href="{{ route('manual.index') }}" title="Manual de uso">
+            <i class="bi bi-journal-bookmark"></i> <span class="nav-text">Manual de uso</span>
         </a>
     </li>
 </ul>
@@ -227,10 +227,11 @@
         $collapseId = 'sec-'.$navPrefix.'-'.$sectionKey;
     @endphp
 
-    <div class="nav-section" style="--sec: {{ $section['color'] }}">
+    <div class="nav-section {{ $isActive ? 'is-current' : '' }}" style="--sec: {{ $section['color'] }}">
         <button class="nav-section-toggle" type="button" data-bs-toggle="collapse"
-                data-bs-target="#{{ $collapseId }}" aria-expanded="{{ $isActive ? 'true' : 'false' }}">
-            <span class="nav-section-label"><i class="bi {{ $section['icon'] }} me-2"></i>{{ $section['label'] }}</span>
+                data-bs-target="#{{ $collapseId }}" aria-expanded="{{ $isActive ? 'true' : 'false' }}"
+                data-label="{{ $section['label'] }}" aria-label="{{ $section['label'] }}">
+            <span class="nav-section-label"><i class="bi {{ $section['icon'] }} me-2"></i><span class="nav-text">{{ $section['label'] }}</span></span>
             <i class="bi bi-chevron-down nav-chevron"></i>
         </button>
         <div class="collapse {{ $isActive ? 'show' : '' }}" id="{{ $collapseId }}"
@@ -287,6 +288,100 @@
             var k = e.target.getAttribute && e.target.getAttribute('data-section-key');
             if (k) { state[k] = false; save(state); }
         });
+
+        // ── Menú plegado: barra de íconos con un menú desplegable por sección ──
+        var root = document.documentElement;
+        var sidebar = document.getElementById('appSidebar');
+        var toggle = document.getElementById('navCollapseToggle');
+        var desktop = window.matchMedia('(min-width: 992px)');
+        var flyout = null, current = null, openTimer = null, closeTimer = null;
+        var collapsed = function () { return root.classList.contains('sidebar-collapsed') && desktop.matches; };
+
+        function paintToggle() {
+            if (!toggle) return;
+            var on = root.classList.contains('sidebar-collapsed');
+            toggle.title = on ? 'Mostrar menú' : 'Ocultar menú';
+            toggle.setAttribute('aria-expanded', on ? 'false' : 'true');
+        }
+        paintToggle();
+        if (toggle) {
+            toggle.addEventListener('click', function () {
+                var on = !root.classList.contains('sidebar-collapsed');
+                root.classList.toggle('sidebar-collapsed', on);
+                try { localStorage.setItem('navCollapsed', on ? '1' : '0'); } catch (e) {}
+                closeFlyout();
+                paintToggle();
+            });
+        }
+        if (!sidebar) return;
+
+        function closeFlyout() {
+            clearTimeout(openTimer); clearTimeout(closeTimer);
+            if (flyout) flyout.hidden = true;
+            if (current) current.classList.remove('is-open');
+            current = null;
+        }
+
+        function openFlyout(btn) {
+            clearTimeout(closeTimer);
+            if (current === btn) return;
+            closeFlyout();
+            var section = btn.closest('.nav-section');
+            var list = section && section.querySelector('.nav-section-items');
+            if (!list) return;
+            if (!flyout) {
+                flyout = document.createElement('div');
+                flyout.className = 'nav-flyout';
+                flyout.setAttribute('role', 'menu');
+                flyout.hidden = true;
+                flyout.addEventListener('mouseenter', function () { clearTimeout(closeTimer); });
+                flyout.addEventListener('mouseleave', scheduleClose);
+                document.body.appendChild(flyout);
+            }
+            flyout.style.setProperty('--sec', section.style.getPropertyValue('--sec'));
+            flyout.innerHTML = '<div class="nav-flyout-title"></div>' + list.outerHTML;
+            flyout.querySelector('.nav-flyout-title').textContent = btn.dataset.label || '';
+            var r = btn.getBoundingClientRect();
+            flyout.hidden = false;
+            flyout.style.left = (sidebar.getBoundingClientRect().right + 6) + 'px';
+            // Que no se salga por abajo de la ventana.
+            flyout.style.top = Math.max(8, Math.min(r.top, window.innerHeight - flyout.offsetHeight - 8)) + 'px';
+            btn.classList.add('is-open');
+            current = btn;
+        }
+
+        function scheduleClose() {
+            clearTimeout(openTimer);
+            closeTimer = setTimeout(closeFlyout, 250);
+        }
+
+        // En modo plegado el clic abre el menú de la sección en vez de desplegarla
+        // Bootstrap escucha en `document` en fase de captura, así que este va en `window`
+        // (la captura pasa antes por window) para frenarlo.
+        window.addEventListener('click', function (e) {
+            if (!collapsed()) return;
+            var btn = e.target.closest && e.target.closest('#appSidebar .nav-section-toggle');
+            if (btn) {
+                e.preventDefault();
+                e.stopPropagation();
+                current === btn ? closeFlyout() : openFlyout(btn);
+                return;
+            }
+            if (flyout && !flyout.hidden && !flyout.contains(e.target)) closeFlyout();
+        }, true);
+
+        sidebar.querySelectorAll('.nav-section-toggle').forEach(function (btn) {
+            btn.addEventListener('mouseenter', function () {
+                if (!collapsed()) return;
+                clearTimeout(closeTimer);
+                openTimer = setTimeout(function () { openFlyout(btn); }, 120);
+            });
+            btn.addEventListener('mouseleave', function () { if (collapsed()) scheduleClose(); });
+        });
+
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeFlyout(); });
+        sidebar.addEventListener('scroll', closeFlyout);
+        window.addEventListener('resize', closeFlyout);
     })();
 </script>
 @endpush
