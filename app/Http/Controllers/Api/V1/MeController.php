@@ -26,6 +26,8 @@ class MeController extends ApiController
                 // Regla de redondeo: de cuánto en cuánto se escriben los montos, y su explicación.
                 'amount_step' => $setting->amountStep(), 'amount_step_hint' => $setting->stepHint()],
             'personal' => $personal ? ['id' => $personal->id, 'full_name' => $personal->full_name, 'cargo' => $personal->cargo?->name] : null,
+            // Globo de la campanita: avisos del salón + novedades sin leer.
+            'notifications_count' => NotificationsController::countFor($user, $company),
             // Lo que la app puede mostrar: módulo en el plan + permiso (o lo propio).
             'abilities' => [
                 'agenda_own'      => $company->planAllows('scheduling') && (bool) $personal,

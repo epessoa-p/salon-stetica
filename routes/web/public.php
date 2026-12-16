@@ -12,3 +12,8 @@ Route::prefix('catalogo/{slug}')->name('public-catalog.')
         Route::get('/pdf', [PublicCatalogController::class, 'pdf'])->name('pdf')->middleware('throttle:10,1');
         Route::get('/qr.png', [PublicCatalogController::class, 'qr'])->name('qr');
     });
+
+// Excel de un reporte pedido desde la app: enlace firmado que vence en minutos
+// (lo genera la API para el usuario conectado). Ver ReportController::exportSigned.
+Route::get('reportes/excel/{user}', [\App\Http\Controllers\Reports\ReportController::class, 'exportSigned'])
+    ->name('reports.export.signed')->middleware(['signed', 'throttle:20,1']);

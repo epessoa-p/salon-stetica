@@ -256,6 +256,20 @@
                             @endif
                         </form>
                     @endif
+                    {{-- Campanita: avisos del salón y novedades de Glamora. El contador se pide
+                         después de cargar la página y el panel al abrirla, para no frenar nada. --}}
+                    <div class="dropdown" id="notifBell"
+                         data-summary="{{ route('notifications.summary') }}" data-panel="{{ route('notifications.panel') }}"
+                         data-seen="{{ route('notifications.seen') }}" data-csrf="{{ csrf_token() }}">
+                        <button class="btn btn-icon position-relative" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                                aria-expanded="false" title="Notificaciones" data-test="bell">
+                            <i class="bi bi-bell"></i>
+                            <span class="notif-badge d-none" data-test="bell-count"></span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end shadow border-0 notif-menu p-0">
+                            <div class="notif-loading"><span class="spinner-border spinner-border-sm"></span> Cargando…</div>
+                        </div>
+                    </div>
                     {{-- Ayuda: abre el manual en el módulo de la pantalla actual. --}}
                     @php $helpModule = \App\Support\Manual::moduleForRoute(request()->route()?->getName()); @endphp
                     <a href="{{ route('manual.index', $helpModule ? ['m' => $helpModule] : []) }}" class="btn btn-icon" title="Manual de uso" data-test="help-button">
@@ -929,6 +943,49 @@
         vertical-align: middle;
     }
 
+    /* ── Campanita ── */
+    .notif-badge {
+        position: absolute; top: -6px; right: -7px;
+        min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+        background: #dc3545; color: #fff; font-size: .62rem; font-weight: 700; line-height: 17px; text-align: center;
+        box-shadow: 0 0 0 2px var(--company-header-bg);
+    }
+    #notifBell.has-news .bi-bell { animation: notif-ring 1.6s ease-in-out 1; transform-origin: 50% 10%; }
+    @keyframes notif-ring { 0%,100% { transform: rotate(0); } 15%,45% { transform: rotate(14deg); } 30%,60% { transform: rotate(-14deg); } 75% { transform: rotate(5deg); } }
+    .notif-menu { width: 360px; max-width: calc(100vw - 24px); overflow: hidden; }
+    .notif-loading { padding: 1.2rem; text-align: center; color: #6b7280; font-size: .85rem; }
+    .notif-head { padding: .7rem .9rem .5rem; border-bottom: 1px solid var(--app-border); background: #fdf9fb; }
+    .notif-tabs { display: flex; gap: .35rem; margin-top: .45rem; }
+    .notif-tab {
+        border: 1px solid var(--app-border); background: #fff; color: #5b4a55; border-radius: 20px;
+        padding: .2rem .75rem; font-size: .8rem; display: inline-flex; align-items: center; gap: .35rem;
+    }
+    .notif-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .notif-pill { background: rgba(0,0,0,.08); border-radius: 10px; padding: 0 .4rem; font-size: .7rem; font-weight: 700; }
+    .notif-tab.active .notif-pill { background: rgba(255,255,255,.25); }
+    .notif-pill-new { background: #dc3545; color: #fff; }
+    .notif-pane { max-height: 380px; overflow-y: auto; }
+    .notif-item {
+        display: flex; align-items: center; gap: .65rem; padding: .65rem .9rem;
+        color: #212529; text-decoration: none; border-bottom: 1px solid #f4ecf0; position: relative;
+    }
+    .notif-item:hover { background: #fdf6fa; color: #212529; }
+    .notif-item.is-new { background: color-mix(in srgb, var(--accent) 6%, #fff); }
+    .notif-item .min-w-0 { min-width: 0; flex: 1; }
+    .notif-icon {
+        flex: 0 0 34px; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+        color: var(--lvl); background: color-mix(in srgb, var(--lvl) 13%, #fff); font-size: 1rem;
+    }
+    .notif-title { display: block; font-size: .86rem; font-weight: 600; line-height: 1.25; }
+    .notif-detail { display: block; font-size: .76rem; color: #6b7280; margin-top: 2px; line-height: 1.3; }
+    .notif-detail .badge { font-size: .62rem; font-weight: 600; }
+    .notif-go { color: #c4b5be; font-size: .75rem; }
+    .notif-dot { flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #dc3545; }
+    .notif-empty { padding: 1.6rem 1rem; text-align: center; }
+    .notif-empty > i { font-size: 1.8rem; color: #22c55e; display: block; margin-bottom: .2rem; }
+    .notif-pane[data-pane="updates"] .notif-empty > i { color: var(--accent); }
+    .notif-foot { display: block; padding: .6rem .9rem; font-size: .8rem; text-align: center; text-decoration: none; background: #fdf9fb; }
+
     @media (max-width: 991.98px) {
         .app-sidebar {
             display: none;
@@ -945,5 +1002,80 @@
         }
     }
 </style>
+@endpush
+
+@push('scripts')
+<script>
+    // Campanita: contador al cargar (y cada 5 minutos), panel al abrir y
+    // novedades marcadas como vistas al mirar su pestaña.
+    (function () {
+        var bell = document.getElementById('notifBell');
+        if (!bell) return;
+        var badge = bell.querySelector('.notif-badge');
+        var menu = bell.querySelector('.notif-menu');
+        var count = 0;
+
+        function paint(n) {
+            count = Math.max(0, n);
+            badge.textContent = count > 99 ? '99+' : count;
+            badge.classList.toggle('d-none', count === 0);
+            bell.querySelector('button').title = count ? 'Notificaciones (' + count + ')' : 'Notificaciones';
+        }
+
+        function refresh(first) {
+            fetch(bell.dataset.summary, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (d) {
+                    if (!d) return;
+                    paint(d.count);
+                    if (first && d.unread) bell.classList.add('has-news');
+                })
+                .catch(function () {});
+        }
+
+        function markSeen(panel) {
+            var unread = parseInt(panel.dataset.unread || '0', 10);
+            if (!unread) return;
+            panel.dataset.unread = '0';
+            fetch(bell.dataset.seen, {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'X-CSRF-TOKEN': bell.dataset.csrf, 'Accept': 'application/json' }
+            }).then(function (r) {
+                if (!r.ok) return;
+                paint(count - unread);
+                var pill = panel.querySelector('[data-test="unread-pill"]');
+                if (pill) pill.remove();
+                bell.classList.remove('has-news');
+            }).catch(function () {});
+        }
+
+        function show(panel, tab) {
+            panel.querySelectorAll('.notif-tab').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+            panel.querySelectorAll('.notif-pane').forEach(function (p) { p.hidden = p.dataset.pane !== tab; });
+            if (tab === 'updates') markSeen(panel);
+        }
+
+        bell.addEventListener('show.bs.dropdown', function () {
+            fetch(bell.dataset.panel, { credentials: 'same-origin' })
+                .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+                .then(function (html) {
+                    menu.innerHTML = html;
+                    var panel = menu.querySelector('.notif-panel');
+                    panel.querySelectorAll('.notif-tab').forEach(function (b) {
+                        b.addEventListener('click', function () { show(panel, b.dataset.tab); });
+                    });
+                    // El contador puede haber cambiado desde que se cargó la página.
+                    paint(panel.querySelectorAll('[data-pane="alerts"] .notif-item').length + parseInt(panel.dataset.unread || '0', 10));
+                    show(panel, panel.dataset.start);
+                })
+                .catch(function () {
+                    menu.innerHTML = '<div class="notif-loading">No se pudieron cargar las notificaciones.</div>';
+                });
+        });
+
+        refresh(true);
+        setInterval(function () { if (!document.hidden) refresh(false); }, 300000);
+    })();
+</script>
 @endpush
 @endsection

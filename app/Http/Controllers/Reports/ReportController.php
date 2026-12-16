@@ -108,6 +108,89 @@ class ReportController extends Controller
         return view('reports.index', $data);
     }
 
+    /** Reportes con indicadores y tablas que se pueden bajar a Excel. */
+    public const EXPORTABLE = ['ventas', 'servicios', 'clientes', 'compras', 'personal', 'caja'];
+
+    /** Baja a Excel el reporte tal como se ve: una hoja «Resumen» y una por tabla. */
+    public function export(Request $request)
+    {
+        $user = auth()->user();
+        $company = $user->getCurrentCompany();
+        abort_unless($company, 404);
+
+        $type = (string) $request->input('type');
+        $branchId = \App\Support\BranchFilter::options($company->id) && in_array($type, \App\Support\BranchFilter::REPORTS, true)
+            ? \App\Support\BranchFilter::current($request, $company->id) : null;
+
+        return $this->exportFile($user, $company, $type, $request->input('from'), $request->input('to'), $branchId);
+    }
+
+    /**
+     * Excel pedido desde la app: el navegador del teléfono abre un enlace firmado
+     * (vence en minutos) que lleva el usuario, la empresa y el reporte. Se vuelven
+     * a revisar el acceso a la empresa y los permisos al bajarlo.
+     */
+    public function exportSigned(Request $request, \App\Models\User $user)
+    {
+        $company = $user->is_super_admin
+            ? \App\Models\Company::find($request->integer('company'))
+            : $user->activeCompanies()->whereKey($request->integer('company'))->first();
+        abort_unless($company && $user->active !== false, 403);
+
+        // Mismo contexto que una petición de la app: usuario, empresa y zona horaria.
+        auth()->setUser($user);
+        app()->instance('api.company', $company);
+        app(\App\Support\Tenancy::class)->set($company->id);
+        abort_unless($user->is_super_admin || $user->hasPermissionInCompany('reports.view', $company), 403);
+
+        $type = (string) $request->input('type');
+        $branchId = in_array($type, \App\Support\BranchFilter::REPORTS, true)
+            ? \App\Support\BranchFilter::resolve($company->id, $request->input('branch'))
+            : null;
+
+        return $this->exportFile($user, $company, $type, $request->input('from'), $request->input('to'), $branchId);
+    }
+
+    /** Enlace firmado para bajar el Excel desde la app (lo pide la API). */
+    public function signedExportUrl(\App\Models\User $user, \App\Models\Company $company, string $type, string $from, string $to, ?int $branchId): string
+    {
+        return \Illuminate\Support\Facades\URL::temporarySignedRoute('reports.export.signed', now()->addMinutes(10), array_filter([
+            'user' => $user->id, 'company' => $company->id, 'type' => $type, 'from' => $from, 'to' => $to, 'branch' => $branchId,
+        ], fn ($v) => $v !== null));
+    }
+
+    protected function exportFile(\App\Models\User $user, \App\Models\Company $company, string $type, ?string $from, ?string $to, ?int $branchId)
+    {
+        abort_unless(in_array($type, self::EXPORTABLE, true) && isset($this->availableFor($user, $company)[$type]), 403);
+
+        $from = Carbon::parse($from ?: today()->startOfMonth()->toDateString())->startOfDay();
+        $to   = Carbon::parse($to ?: today()->toDateString())->endOfDay();
+
+        $report = $this->build($type, $from, $to, $company->id, $branchId);
+        $label = $this->availableFor($user, $company)[$type];
+        $currency = \App\Models\CompanySetting::current($company->id)->currency_symbol;
+        $intro = [
+            'Reporte de ' . mb_strtolower($label) . ' · ' . $company->name,
+            'Del ' . $from->format('d/m/Y') . ' al ' . $to->format('d/m/Y')
+                . (!empty($report['branch']) ? ' · Sucursal: ' . $report['branch'] : ' · Todo el salón')
+                . ($currency ? ' · Montos en ' . $currency : ''),
+        ];
+
+        $xlsx = new \App\Support\XlsxWriter();
+        $xlsx->sheet('Resumen', array_map(fn ($k) => [$k['label'], $k['value']], $report['kpis'] ?? []), ['Indicador', 'Valor'],
+            array_merge($intro, !empty($report['note']) ? [$report['note']] : []));
+        foreach ($report['tables'] ?? [] as $table) {
+            // El nombre de la hoja es corto; el título completo va arriba.
+            $xlsx->sheet(trim(preg_replace('/[:(].*$/u', '', $table['title'])), $table['rows'], $table['head'], [$table['title'], $intro[1]]);
+        }
+
+        $path = tempnam(sys_get_temp_dir(), 'xlsx');
+        $xlsx->save($path);
+        $name = 'reporte-' . $type . '-' . $from->toDateString() . '_' . $to->toDateString() . '.xlsx';
+
+        return response()->download($path, $name, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'])->deleteFileAfterSend();
+    }
+
     /** Reportes que puede ver el usuario: módulo en el plan + permiso. Lo usa también la app. */
     public function availableFor(\App\Models\User $user, \App\Models\Company $company): array
     {
@@ -146,7 +229,7 @@ class ReportController extends Controller
         $report = match ($type) {
             'ventas'     => $this->ventas($from, $to),
             'servicios'  => $this->servicios($from, $to),
-            'clientes'   => $this->clientes($from, $to),
+            'clientes'   => $this->clientes($from, $to, $companyId),
             'inventario' => $this->inventario($from, $to),
             'compras'    => $this->compras($from, $to),
             'personal'   => $this->personal($from, $to, $companyId),
@@ -172,7 +255,7 @@ class ReportController extends Controller
     protected function branchNote(string $type): ?string
     {
         return match ($type) {
-            'clientes' => 'Los clientes son de todo el salón: «Clientes nuevos» y «Clientes totales» no se separan por sucursal.',
+            'clientes' => 'Los clientes son de todo el salón: «Registrados» no se separa por sucursal y un cliente es recurrente si ya compró antes en cualquier sucursal.',
             'caja'     => 'Las cuentas (banco, billeteras) son de todo el salón y no se muestran por sucursal.',
             'ganancias' => 'Los gastos operativos cuentan los registrados en una caja o con la sucursal anotada.',
             default    => null,
@@ -444,29 +527,143 @@ class ReportController extends Controller
         ];
     }
 
-    protected function clientes(Carbon $from, Carbon $to): array
-    {
-        $nuevos = Client::whereBetween('created_at', [$from, $to])->count();
+    /** Días sin venir para considerar a un cliente frecuente «en riesgo». */
+    public const CLIENT_RISK_DAYS = 60;
 
-        $top = Sale::selectRaw('client_id, COUNT(*) as n, SUM(total) as monto')
-            ->where('status', 'completada')->whereNotNull('client_id')
-            ->whereBetween('sale_date', [$from, $to])
-            ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
-            ->groupBy('client_id')->orderByDesc('monto')->with('client')->limit(15)->get();
+    /** Nombre del salón para los mensajes (el comercial, si lo tiene). */
+    protected ?string $salonName = null;
+
+    /** Cliente en riesgo: teléfono y mensaje «te extrañamos» listo para WhatsApp (web y app). */
+    protected function winBackContact(int $id, string $name, ?string $phone, int $companyId): array
+    {
+        $this->salonName ??= \App\Models\CompanySetting::current($companyId)->invoice_business_name
+            ?: (string) \App\Models\Company::whereKey($companyId)->value('name');
+        $first = mb_convert_case(mb_strtolower(explode(' ', trim($name))[0] ?? ''), MB_CASE_TITLE);
+        $message = "Hola {$first}, hace tiempo no te vemos en {$this->salonName} y te extrañamos. ¿Te reservamos un turno esta semana?";
+
+        return [
+            'client_id' => $id,
+            'name'      => $name,
+            'phone'     => $phone ?: null,
+            'message'   => $message,
+            'whatsapp'  => $phone ? app(\App\Services\MessageService::class)->whatsappLink($phone, $message) : null,
+        ];
+    }
+
+    /** El período anterior de igual duración: [desde, hasta]. */
+    protected function previousPeriod(Carbon $from, Carbon $to): array
+    {
+        $days = $from->diffInDays($to->copy()->startOfDay()) + 1;
+
+        return [$from->copy()->subDays($days), $from->copy()->subSecond()];
+    }
+
+    /** Variación porcentual para las tablas de comparación. */
+    protected function delta(float $now, float $before): string
+    {
+        if ($before == 0.0) {
+            return $now > 0 ? 'nuevo' : '—';
+        }
+
+        return ($now >= $before ? '+' : '') . number_format(($now - $before) * 100 / $before, 1) . ' %';
+    }
+
+    /** Ventas completadas con cliente (neto de devoluciones), de la sucursal elegida. */
+    protected function clientSales(int $companyId)
+    {
+        return DB::table('sales as s')->join('clients as c', 'c.id', '=', 's.client_id')
+            ->where('s.company_id', $companyId)->where('s.status', 'completada')
+            ->whereNull('s.deleted_at')->whereNull('c.deleted_at')
+            ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId));
+    }
+
+    /** Clientes atendidos en un período: nuevos (primera compra) y recurrentes. */
+    protected function clientStats(Carbon $from, Carbon $to, int $companyId): array
+    {
+        // Recurrente: ya había comprado antes del período (en cualquier sucursal).
+        $rows = $this->clientSales($companyId)->whereBetween('s.sale_date', [$from, $to])
+            ->groupBy('s.client_id')
+            ->selectRaw('s.client_id, COUNT(*) as visits, SUM(s.total - s.returned_total) as net, EXISTS(
+                SELECT 1 FROM sales p WHERE p.client_id = s.client_id AND p.company_id = ? AND p.status = ?
+                AND p.deleted_at IS NULL AND p.sale_date < ?) as came_before', [$companyId, 'completada', $from])
+            ->get();
+
+        $attended = $rows->count();
+        $recurring = $rows->where('came_before', 1)->count();
+
+        return [
+            'attended'   => $attended,
+            'new'        => $attended - $recurring,
+            'recurring'  => $recurring,
+            'net'        => (float) $rows->sum('net'),
+            'avg_spend'  => $attended ? (float) $rows->sum('net') / $attended : 0.0,
+            'avg_visits' => $attended ? $rows->sum('visits') / $attended : 0.0,
+            'registered' => Client::withoutGlobalScopes()->where('company_id', $companyId)->whereBetween('created_at', [$from, $to])->count(),
+        ];
+    }
+
+    protected function clientes(Carbon $from, Carbon $to, int $companyId): array
+    {
+        $now = $this->clientStats($from, $to, $companyId);
+        [$prevFrom, $prevTo] = $this->previousPeriod($from, $to);
+        $prev = $this->clientStats($prevFrom, $prevTo, $companyId);
+        $money = fn ($n) => number_format((float) $n, 2);
+        $date = fn ($d) => Carbon::parse($d)->format('d/m/Y');
+
+        $top = $this->clientSales($companyId)->whereBetween('s.sale_date', [$from, $to])
+            ->groupBy('c.id', 'c.full_name')
+            ->selectRaw('c.full_name as name, COUNT(*) as visits, SUM(s.total - s.returned_total) as net, MAX(s.sale_date) as last')
+            ->orderByDesc('net')->limit(15)->get();
+
+        // En riesgo: venían seguido (2+ compras en el último año) y no vuelven hace más de N días.
+        // Es una foto de hoy: no depende del período elegido.
+        $today = today();
+        $risk = $this->clientSales($companyId)->where('c.active', true)
+            ->where('s.sale_date', '>=', $today->copy()->subYear())
+            ->groupBy('c.id', 'c.full_name', 'c.phone')
+            ->selectRaw('c.id, c.full_name as name, c.phone, COUNT(*) as visits, SUM(s.total - s.returned_total) as net, MAX(s.sale_date) as last')
+            ->havingRaw('COUNT(*) >= 2 AND MAX(s.sale_date) < ?', [$today->copy()->subDays(self::CLIENT_RISK_DAYS)])
+            ->orderByDesc('net')->limit(30)->get();
 
         return [
             'kpis' => [
-                ['label' => 'Clientes nuevos', 'value' => $nuevos, 'icon' => 'bi-person-plus', 'color' => '#ec4899'],
-                ['label' => 'Clientes totales', 'value' => Client::count(), 'icon' => 'bi-people', 'color' => '#6366f1'],
-                ['label' => 'Clientes que compraron', 'value' => $top->count(), 'icon' => 'bi-bag-check', 'color' => '#10b981'],
+                ['label' => 'Clientes atendidos', 'value' => $now['attended'], 'icon' => 'bi-people', 'color' => '#6366f1'],
+                ['label' => 'Nuevos (primera compra)', 'value' => $now['new'], 'icon' => 'bi-person-plus', 'color' => '#ec4899'],
+                ['label' => 'Recurrentes', 'value' => $now['recurring'], 'icon' => 'bi-arrow-repeat', 'color' => '#10b981'],
+                ['label' => 'Gasto promedio por cliente', 'value' => $money($now['avg_spend']), 'icon' => 'bi-wallet2', 'color' => '#14b8a6'],
+                ['label' => 'En riesgo', 'value' => $risk->count() >= 30 ? '30+' : $risk->count(), 'icon' => 'bi-exclamation-triangle', 'color' => $risk->isEmpty() ? '#10b981' : '#f59e0b'],
             ],
             'tables' => [
                 [
-                    'title' => 'Clientes que mas gastaron',
-                    'head' => ['Cliente', 'Compras', 'Total'],
-                    'rows' => $top->map(fn ($r) => [$r->client?->full_name ?? 'N/D', $r->n, number_format($r->monto, 2)])->all(),
+                    'title' => 'Comparación con el período anterior (' . $prevFrom->format('d/m') . '–' . $prevTo->format('d/m') . ')',
+                    'head' => ['Indicador', 'Ahora', 'Antes', 'Variación'],
+                    'rows' => [
+                        ['Clientes atendidos', $now['attended'], $prev['attended'], $this->delta($now['attended'], $prev['attended'])],
+                        ['Nuevos (primera compra)', $now['new'], $prev['new'], $this->delta($now['new'], $prev['new'])],
+                        ['Recurrentes', $now['recurring'], $prev['recurring'], $this->delta($now['recurring'], $prev['recurring'])],
+                        ['Gasto promedio', $money($now['avg_spend']), $money($prev['avg_spend']), $this->delta($now['avg_spend'], $prev['avg_spend'])],
+                        ['Visitas promedio', number_format($now['avg_visits'], 1), number_format($prev['avg_visits'], 1), $this->delta($now['avg_visits'], $prev['avg_visits'])],
+                        ['Registrados', $now['registered'], $prev['registered'], $this->delta($now['registered'], $prev['registered'])],
+                    ],
+                ],
+                [
+                    'title' => 'Clientes que más gastaron',
+                    'head' => ['Cliente', 'Visitas', 'Última visita', 'Total neto'],
+                    'rows' => $top->map(fn ($r) => [$r->name, $r->visits, $date($r->last), $money($r->net)])->all(),
+                ],
+                [
+                    'title' => 'Clientes en riesgo: frecuentes que no vienen hace más de ' . self::CLIENT_RISK_DAYS . ' días (al día de hoy)',
+                    'wide' => true,
+                    'head' => ['Cliente', 'Teléfono', 'Visitas (último año)', 'Última visita', 'Días sin venir', 'Gastado'],
+                    'rows' => $risk->map(fn ($r) => [
+                        $r->name, $r->phone ?: '—', $r->visits, $date($r->last),
+                        (int) Carbon::parse($r->last)->startOfDay()->diffInDays($today), $money($r->net),
+                    ])->all(),
+                    // Para la app: cada fila abre el cliente para llamarle o escribirle por WhatsApp.
+                    'contacts' => $risk->map(fn ($r) => $this->winBackContact((int) $r->id, $r->name, $r->phone, $companyId))->all(),
                 ],
             ],
+            'note' => 'Los montos son netos de devoluciones. «Clientes en riesgo» es la situación de hoy y no depende de las fechas elegidas: escríbeles para invitarlos a volver.',
         ];
     }
 
@@ -510,27 +707,101 @@ class ReportController extends Controller
         ];
     }
 
+    /** Compras de un período: recibidas, devoluciones a proveedor y pagos de deudas. */
+    protected function purchaseStats(Carbon $from, Carbon $to): array
+    {
+        $received = PurchaseOrder::where('status', 'recibida')->whereBetween('entry_date', [$from, $to]);
+        $bought = (float) (clone $received)->sum('total');
+        $returned = (float) \App\Models\PurchaseReturn::whereBetween('return_date', [$from, $to])->sum('total');
+
+        return [
+            'bought'   => $bought,
+            'returned' => $returned,
+            'net'      => $bought - $returned,
+            'orders'   => (clone $received)->count(),
+            'paid'     => (float) \App\Models\PayablePayment::whereBetween('paid_at', [$from, $to])->sum('amount'),
+        ];
+    }
+
     protected function compras(Carbon $from, Carbon $to): array
     {
-        $base = fn () => PurchaseOrder::where('status', 'recibida')->whereBetween('entry_date', [$from, $to]);
+        $now = $this->purchaseStats($from, $to);
+        [$prevFrom, $prevTo] = $this->previousPeriod($from, $to);
+        $prev = $this->purchaseStats($prevFrom, $prevTo);
+        $money = fn ($n) => number_format((float) $n, 2);
 
-        $total = (float) $base()->sum('total');
+        // Por proveedor: lo recibido menos lo devuelto en el período.
+        // Se agrupa por nombre: hay órdenes viejas con el proveedor escrito a mano.
+        $bySupplier = [];
+        foreach (PurchaseOrder::where('status', 'recibida')->whereBetween('entry_date', [$from, $to])->with('provider')->get() as $o) {
+            $key = $o->supplierDisplay();
+            $bySupplier[$key] ??= ['name' => $key, 'orders' => 0, 'bought' => 0.0, 'returned' => 0.0];
+            $bySupplier[$key]['orders']++;
+            $bySupplier[$key]['bought'] += (float) $o->total;
+        }
+        foreach (\App\Models\PurchaseReturn::whereBetween('return_date', [$from, $to])->with('provider', 'order.provider')->get() as $r) {
+            $key = $r->provider?->name ?? $r->order?->supplierDisplay() ?? '—';
+            $bySupplier[$key] ??= ['name' => $key, 'orders' => 0, 'bought' => 0.0, 'returned' => 0.0];
+            $bySupplier[$key]['returned'] += (float) $r->total;
+        }
+        $bySupplier = collect($bySupplier)->sortByDesc(fn ($s) => $s['bought'] - $s['returned'])->values();
+
+        // Cuentas por pagar: foto de hoy (no depende del período).
+        $payables = \App\Models\Payable::where('status', 'pending')->with(['provider', 'order'])->orderBy('due_date')->get()
+            ->filter(fn ($p) => $p->balance() > 0);
+        $owed = $payables->sum(fn ($p) => $p->balance());
+        $overdue = $payables->filter(fn ($p) => $p->state() === 'overdue');
+        $overdueTotal = $overdue->sum(fn ($p) => $p->balance());
+
+        $payablesBySupplier = $payables->groupBy(fn ($p) => $p->supplierDisplay())->map(fn ($g, $supplier) => [
+            'supplier' => $supplier,
+            'count'    => $g->count(),
+            'balance'  => $g->sum(fn ($p) => $p->balance()),
+            'overdue'  => $g->filter(fn ($p) => $p->state() === 'overdue')->sum(fn ($p) => $p->balance()),
+            // La próxima a vencer entre las que aún no vencieron.
+            'next'     => $g->first(fn ($p) => $p->state() !== 'overdue')?->due_date,
+        ])->sortByDesc('balance')->values();
 
         return [
             'kpis' => [
-                ['label' => 'Total comprado', 'value' => number_format($total, 2), 'icon' => 'bi-truck', 'color' => '#f97316'],
-                ['label' => 'Ordenes recibidas', 'value' => $base()->count(), 'icon' => 'bi-box-arrow-in-down', 'color' => '#6366f1'],
-                ['label' => 'Ordenes pendientes', 'value' => PurchaseOrder::where('status', 'pendiente')->count(), 'icon' => 'bi-hourglass-split', 'color' => '#f59e0b'],
+                ['label' => 'Comprado', 'value' => $money($now['bought']), 'icon' => 'bi-truck', 'color' => '#f97316'],
+                ['label' => 'Devuelto a proveedores', 'value' => $money($now['returned']), 'icon' => 'bi-arrow-return-left', 'color' => '#f59e0b'],
+                ['label' => 'Compra neta', 'value' => $money($now['net']), 'icon' => 'bi-cart-check', 'color' => '#0ea5e9'],
+                ['label' => 'Por pagar (hoy)', 'value' => $money($owed), 'icon' => 'bi-wallet2', 'color' => '#6366f1'],
+                ['label' => 'Vencido (hoy)', 'value' => $money($overdueTotal), 'icon' => 'bi-exclamation-triangle', 'color' => $overdueTotal > 0 ? '#ef4444' : '#10b981'],
+                ['label' => 'Órdenes por recibir (hoy)', 'value' => PurchaseOrder::where('status', 'pendiente')->count(), 'icon' => 'bi-hourglass-split', 'color' => '#a855f7'],
             ],
             'tables' => [
                 [
+                    'title' => 'Comparación con el período anterior (' . $prevFrom->format('d/m') . '–' . $prevTo->format('d/m') . ')',
+                    'head' => ['Indicador', 'Ahora', 'Antes', 'Variación'],
+                    'rows' => [
+                        ['Comprado', $money($now['bought']), $money($prev['bought']), $this->delta($now['bought'], $prev['bought'])],
+                        ['Devuelto', $money($now['returned']), $money($prev['returned']), $this->delta($now['returned'], $prev['returned'])],
+                        ['Compra neta', $money($now['net']), $money($prev['net']), $this->delta($now['net'], $prev['net'])],
+                        ['Órdenes recibidas', $now['orders'], $prev['orders'], $this->delta($now['orders'], $prev['orders'])],
+                        ['Pagado a proveedores', $money($now['paid']), $money($prev['paid']), $this->delta($now['paid'], $prev['paid'])],
+                    ],
+                ],
+                [
                     'title' => 'Compras por proveedor',
-                    'head' => ['Proveedor', 'Ordenes', 'Total'],
-                    'rows' => $base()->selectRaw('supplier_id, COUNT(*) as n, SUM(total) as monto')
-                        ->groupBy('supplier_id')->orderByDesc('monto')->with('provider')->get()
-                        ->map(fn ($r) => [$r->provider?->name ?? 'N/D', $r->n, number_format($r->monto, 2)])->all(),
+                    'head' => ['Proveedor', 'Órdenes', 'Comprado', 'Devuelto', 'Neto'],
+                    'rows' => $bySupplier->map(fn ($s) => [$s['name'], $s['orders'], $money($s['bought']), $money($s['returned']), $money($s['bought'] - $s['returned'])])->all(),
+                ],
+                [
+                    'title' => 'Cuentas por pagar por proveedor (al día de hoy)',
+                    'head' => ['Proveedor', 'Cuentas', 'Vencido', 'Próximo vencimiento', 'Saldo'],
+                    'rows' => $payablesBySupplier->map(fn ($s) => [$s['supplier'], $s['count'], $money($s['overdue']), $s['next']?->format('d/m/Y') ?? '—', $money($s['balance'])])->all(),
+                ],
+                [
+                    'title' => 'Cuentas vencidas (al día de hoy)',
+                    'head' => ['Proveedor', 'Orden', 'Venció', 'Días vencida', 'Saldo'],
+                    'rows' => $overdue->sortByDesc(fn ($p) => $p->daysOverdue())->take(30)->map(fn ($p) => [
+                        $p->supplierDisplay(), $p->order?->entry_number ?? '—', $p->due_date->format('d/m/Y'), $p->daysOverdue(), $money($p->balance()),
+                    ])->values()->all(),
                 ],
             ],
+            'note' => 'Compra neta = lo recibido menos lo devuelto a proveedores en el período. Las cuentas por pagar y las órdenes por recibir son la situación de hoy y no dependen de las fechas elegidas.',
         ];
     }
 

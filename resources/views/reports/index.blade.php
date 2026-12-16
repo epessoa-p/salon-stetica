@@ -52,7 +52,13 @@
                     <div class="col-md-6 d-flex gap-2">
                         <button class="btn btn-outline-primary" type="submit"><i class="bi bi-funnel"></i> Aplicar</button>
                         <a href="{{ route('reports.index', array_filter(['type' => $type, 'branch' => $byBranch ? $branchId : null])) }}" class="btn btn-light border">Mes actual</a>
-                        <button type="button" class="btn btn-light border ms-auto" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
+                        @if(in_array($type, \App\Http\Controllers\Reports\ReportController::EXPORTABLE, true))
+                            <a href="{{ route('reports.export', array_filter(['type' => $type, 'from' => $from, 'to' => $to, 'branch' => $byBranch ? $branchId : null])) }}"
+                               class="btn btn-light border ms-auto" title="Bajar el reporte a Excel: una hoja por tabla">
+                                <i class="bi bi-file-earmark-excel text-success"></i> Excel
+                            </a>
+                        @endif
+                        <button type="button" class="btn btn-light border {{ in_array($type, \App\Http\Controllers\Reports\ReportController::EXPORTABLE, true) ? '' : 'ms-auto' }}" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
                     </div>
                 </div>
             </div>
@@ -93,7 +99,7 @@
         {{-- Tablas --}}
         <div class="row g-3">
             @foreach($report['tables'] ?? [] as $table)
-                <div class="col-lg-6">
+                <div class="{{ !empty($table['wide']) ? 'col-12' : 'col-lg-6' }}">
                     <div class="card border-0 shadow-sm h-100">
                         <div class="card-body p-0">
                             <div class="p-3"><h6 class="fw-bold mb-0">{{ $table['title'] }}</h6></div>
@@ -107,10 +113,10 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @forelse($table['rows'] as $row)
+                                        @forelse($table['rows'] as $ri => $row)
                                             <tr>
                                                 @foreach($row as $i => $cell)
-                                                    <td class="{{ $i === 0 ? 'ps-3' : ($i === count($row) - 1 ? 'text-end pe-3' : 'text-end') }}">{{ $cell }}</td>
+                                                    <td class="{{ $i === 0 ? 'ps-3' : ($i === count($row) - 1 ? 'text-end pe-3' : 'text-end') }}">{{ $cell }}@if($i === 0 && !empty($table['contacts'][$ri]['whatsapp']))<a href="{{ $table['contacts'][$ri]['whatsapp'] }}" target="_blank" rel="noopener" class="ms-2 text-success" title="Escribirle por WhatsApp"><i class="bi bi-whatsapp"></i></a>@endif</td>
                                                 @endforeach
                                             </tr>
                                         @empty

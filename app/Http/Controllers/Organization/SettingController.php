@@ -105,6 +105,14 @@ class SettingController extends Controller
         );
         unset($validated['bills'], $validated['coins']);
 
+        // Grupos de avisos de la campanita: se guardan solo los apagados (null = todos encendidos).
+        if ($request->has('notif')) {
+            $off = collect(array_keys(CompanySetting::NOTIFICATION_GROUPS))
+                ->filter(fn ($g) => !$request->boolean("notif.$g"))
+                ->mapWithKeys(fn ($g) => [$g => false])->all();
+            $validated['notification_groups'] = $off ?: null;
+        }
+
         try {
             CompanySetting::updateOrCreate(['company_id' => $company->id], $validated);
             CompanySetting::forget($company->id);

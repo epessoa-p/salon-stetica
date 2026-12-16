@@ -27,7 +27,7 @@ class CompanySetting extends Model
         'cash_close_mode', 'cash_denominations',
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
         'catalog_enabled', 'catalog_slug', 'catalog_whatsapp', 'catalog_message',
-        'extra_currencies', 'commission_in_payment_currency',
+        'extra_currencies', 'commission_in_payment_currency', 'notification_groups',
     ];
 
     protected $casts = [
@@ -43,6 +43,7 @@ class CompanySetting extends Model
         'loyalty_enabled'          => 'boolean',
         'catalog_enabled'          => 'boolean',
         'extra_currencies'         => 'array',
+        'notification_groups'      => 'array',
         'commission_in_payment_currency' => 'boolean',
         'loyalty_amount_per_point' => 'decimal:2',
         'loyalty_point_value'      => 'decimal:4',
@@ -395,6 +396,20 @@ class CompanySetting extends Model
     public function isMultiCurrency(): bool
     {
         return $this->extraCurrencies() !== [];
+    }
+
+    /** Grupos de avisos de la campanita: clave => [nombre, qué avisa]. */
+    public const NOTIFICATION_GROUPS = [
+        'stock'    => ['Stock', 'Productos con stock bajo o agotados.'],
+        'agenda'   => ['Agenda y cobros', 'Citas atendidas sin cobrar y citas de hoy o mañana sin confirmar.'],
+        'dinero'   => ['Caja y dinero', 'Cajas abiertas desde otro día, cuentas por cobrar y por pagar vencidas, tipo de cambio del día.'],
+        'clientes' => ['Clientes y suscripción', 'Cumpleaños de hoy y vencimiento de la suscripción de Glamora.'],
+    ];
+
+    /** ¿El salón tiene encendido ese grupo de avisos? (sin configurar = todos encendidos) */
+    public function notificationGroupOn(string $group): bool
+    {
+        return ($this->notification_groups[$group] ?? true) !== false;
     }
 
     /** La moneda base y las adicionales: [código => nombre]. */

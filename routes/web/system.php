@@ -66,3 +66,13 @@ Route::middleware('check-role:super_admin')->prefix('admin/currencies')->name('c
     Route::get('/{currency}/edit', [\App\Http\Controllers\System\CurrencyController::class, 'edit'])->name('edit');
     Route::put('/{currency}', [\App\Http\Controllers\System\CurrencyController::class, 'update'])->name('update');
 });
+
+// Novedades de Glamora (solo super admin): lo que se anuncia a todas las empresas en la campanita.
+Route::middleware('check-role:super_admin')->prefix('admin/system-updates')->name('system-updates.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\System\SystemUpdateController::class, 'index'])->name('index');
+    Route::get('/create', [\App\Http\Controllers\System\SystemUpdateController::class, 'create'])->name('create');
+    Route::post('/', [\App\Http\Controllers\System\SystemUpdateController::class, 'store'])->name('store');
+    Route::get('/{systemUpdate}/edit', [\App\Http\Controllers\System\SystemUpdateController::class, 'edit'])->name('edit');
+    Route::put('/{systemUpdate}', [\App\Http\Controllers\System\SystemUpdateController::class, 'update'])->name('update');
+    Route::delete('/{systemUpdate}', [\App\Http\Controllers\System\SystemUpdateController::class, 'destroy'])->name('destroy');
+});

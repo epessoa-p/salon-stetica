@@ -39,6 +39,9 @@ Route::prefix('v1')->name('api.')->group(function () {
             // Manual de uso: solo los temas de lo que el usuario puede usar.
             Route::get('manual', ManualController::class)->name('manual');
 
+            Route::get('notifications', [\App\Http\Controllers\Api\V1\NotificationsController::class, 'index'])->name('notifications');
+            Route::post('notifications/seen', [\App\Http\Controllers\Api\V1\NotificationsController::class, 'seen'])->name('notifications.seen');
+
             Route::get('agenda', [AgendaController::class, 'index'])->name('agenda');
             Route::get('agenda/options', [AgendaController::class, 'options'])->name('agenda.options');
             Route::get('agenda/availability', [AgendaController::class, 'availability'])->name('agenda.availability');
@@ -107,6 +110,7 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::get('reports/profit', [ReportsController::class, 'profit'])->name('reports.profit');
             Route::get('reports/finance', [ReportsController::class, 'finance'])->name('reports.finance');
             Route::get('reports/inventory', [ReportsController::class, 'inventory'])->name('reports.inventory');
+            Route::get('reports/export-link', [ReportsController::class, 'exportLink'])->name('reports.export-link');
 
             // Cuentas y gastos
             Route::get('finance/options', [ExpensesController::class, 'options'])->name('finance.options');

@@ -228,6 +228,32 @@
                 </div>
             </div>
 
+            {{-- Avisos de la campanita --}}
+            <div class="col-12">
+                <div class="card border-0 shadow-sm" id="notif-card">
+                    <div class="card-header bg-white border-0 pt-3">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-bell" style="color:#A85585"></i> Notificaciones</h6>
+                        <div class="small text-muted">Qué avisos muestra la campanita en este salón. Cada persona ve solo los de lo que su cargo puede ver.</div>
+                    </div>
+                    <div class="card-body pt-2">
+                        <div class="row g-3">
+                            @foreach(\App\Models\CompanySetting::NOTIFICATION_GROUPS as $key => [$label, $help])
+                                <div class="col-md-6">
+                                    <div class="form-check form-switch">
+                                        <input type="hidden" name="notif[{{ $key }}]" value="0">
+                                        <input class="form-check-input" type="checkbox" name="notif[{{ $key }}]" value="1" id="notif-{{ $key }}"
+                                               @checked(old("notif.$key", $setting->notificationGroupOn($key)))>
+                                        <label class="form-check-label fw-semibold" for="notif-{{ $key }}">{{ $label }}</label>
+                                        <div class="small text-muted">{{ $help }}</div>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="small text-muted mt-3"><i class="bi bi-info-circle"></i> Las novedades de Glamora se muestran siempre.</div>
+                    </div>
+                </div>
+            </div>
+
             {{-- Facturación --}}
             <div class="col-12">
                 <div class="card border-0 shadow-sm">

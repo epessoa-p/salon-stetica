@@ -41,6 +41,7 @@ class User extends Authenticatable
             'is_super_admin' => 'boolean',
             'active' => 'boolean',
             'deleted_at' => 'datetime',
+            'updates_seen_at' => 'datetime',
         ];
     }
 

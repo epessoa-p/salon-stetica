@@ -56,7 +56,38 @@ class ReportsController extends ApiController
             'to'        => $to->toDateString(),
             'currency'  => CompanySetting::current($company->id)->currency_symbol,
             'report'    => $web->build($type, $from, $to, $company->id, $branch['branch_id']),
+            // La app muestra el botón «Excel» solo en estos.
+            'exportable' => in_array($type, ReportController::EXPORTABLE, true),
         ] + $branch);
+    }
+
+    /** Enlace para bajar el reporte en Excel desde el navegador del teléfono (vence en 10 minutos). */
+    public function exportLink(Request $request): JsonResponse
+    {
+        if (!$this->can('reports.view')) {
+            return $this->forbidden('No tienes permiso para ver reportes.');
+        }
+
+        $company = $this->company();
+        $web = app(ReportController::class);
+        $data = $request->validate([
+            'type' => ['required', 'string'],
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ], ['to.after_or_equal' => 'La fecha final debe ser igual o posterior a la inicial.']);
+
+        if (!in_array($data['type'], ReportController::EXPORTABLE, true) || !isset($web->availableFor(auth()->user(), $company)[$data['type']])) {
+            return $this->forbidden('Este reporte no se puede bajar a Excel.');
+        }
+
+        $from = Carbon::parse($data['from'] ?? today()->startOfMonth()->toDateString())->toDateString();
+        $to = Carbon::parse($data['to'] ?? today()->toDateString())->toDateString();
+        $branch = $this->branchFilter($request, $company->id, in_array($data['type'], BranchFilter::REPORTS, true));
+
+        return response()->json([
+            'url'  => $web->signedExportUrl(auth()->user(), $company, $data['type'], $from, $to, $branch['branch_id']),
+            'name' => "reporte-{$data['type']}-{$from}_{$to}.xlsx",
+        ]);
     }
 
     /** Inventario de hoy: mismas reglas y datos que la pestaña de la web. */

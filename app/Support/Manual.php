@@ -86,7 +86,8 @@ class Manual
             'marketing' => 'marketing', 'reports' => 'reportes',
             'personal' => 'personal', 'cargos' => 'personal', 'schedules' => 'personal',
             'my-company' => 'configuracion', 'branches' => 'configuracion', 'payment-methods' => 'configuracion', 'settings' => 'configuracion',
-            'companies' => 'plataforma', 'plans' => 'plataforma', 'subscriptions' => 'plataforma', 'roles' => 'plataforma', 'users' => 'plataforma', 'currencies' => 'plataforma',
+            'companies' => 'plataforma', 'plans' => 'plataforma', 'subscriptions' => 'plataforma', 'roles' => 'plataforma', 'users' => 'plataforma', 'currencies' => 'plataforma', 'system-updates' => 'plataforma',
+            'updates' => 'inicio', 'notifications' => 'inicio',
         ][$prefix] ?? null;
     }
 
@@ -171,6 +172,24 @@ class Manual
                     'Desliza hacia abajo para actualizar.',
                 ]],
                 'req' => ['any' => ['sales.view', 'sales.create', 'appointments.view', 'cash.view', 'attendance.view', 'receivables.view']],
+            ],
+            [
+                'id' => 'inicio-notificaciones', 'module' => 'inicio', 'title' => 'Notificaciones y novedades',
+                'summary' => 'La campanita: lo que hay que atender hoy y las mejoras de Glamora.',
+                'keywords' => 'campanita notificaciones avisos alertas stock bajo citas sin cobrar sin confirmar caja abierta cuentas vencidas tipo de cambio cumpleaños suscripción novedades actualizaciones historial',
+                'web' => ['where' => 'Barra superior › Campanita', 'route' => 'updates.history', 'steps' => [
+                    'El número rojo sobre la campanita suma los avisos y las novedades que no leíste.',
+                    '«Avisos» muestra lo que hay que atender, según lo que tu cargo puede ver: stock bajo, citas atendidas sin cobrar o sin confirmar, cajas abiertas desde otro día, cuentas vencidas, tipo de cambio del día, cumpleaños y vencimiento de la suscripción. Haz clic en un aviso para ir a resolverlo.',
+                    'Los avisos desaparecen solos cuando se resuelve el problema (se repone el producto, se cobra la cita…).',
+                    '«Novedades» muestra las mejoras de Glamora. Al abrirla se marcan como leídas; «Ver historial de novedades» las muestra todas.',
+                    'Quien administra el salón elige qué grupos de avisos se muestran en Configuración › Preferencias › Notificaciones.',
+                ]],
+                'app' => ['where' => 'Campanita arriba a la derecha', 'steps' => [
+                    'Toca la campanita: arriba están los avisos y en la otra pestaña las novedades.',
+                    'Toca un aviso para abrir la pantalla donde se resuelve (Agenda, Caja, Cuentas por cobrar, Cumpleaños…).',
+                    'Desliza hacia abajo para actualizar.',
+                ]],
+                'tips' => ['Si un aviso no te sirve, pide a quien administra el salón que apague su grupo en Preferencias.'],
             ],
             [
                 'id' => 'inicio-asistencia', 'module' => 'inicio', 'title' => 'Marcar mi entrada y salida',
@@ -683,14 +702,19 @@ class Manual
             [
                 'id' => 'reportes-ver', 'module' => 'reportes', 'title' => 'Reportes del salón',
                 'summary' => 'Ventas, servicios, clientes, inventario, personal, ganancias y finanzas.',
-                'keywords' => 'reporte ventas ganancias finanzas por moneda exportar período sucursal',
+                'keywords' => 'reporte ventas ganancias finanzas por moneda exportar período sucursal clientes en riesgo recurrentes compras cuentas por pagar vencidas proveedor excel descargar hoja de cálculo',
                 'web' => ['where' => 'Reportes', 'route' => 'reports.index', 'steps' => [
                     'Elige la pestaña del reporte y el período (hoy, semana, mes o fechas).',
                     'Filtra por sucursal si corresponde.',
                     'Finanzas › «Por moneda» muestra cuánto dinero hay en cada moneda y dónde está.',
+                    'Clientes › «Clientes en riesgo» lista a los clientes frecuentes que no vienen hace más de 60 días, con su teléfono, para invitarlos a volver.',
+                    'Compras › «Cuentas por pagar» y «Cuentas vencidas» muestran cuánto se debe a cada proveedor y qué urge pagar.',
+                    'El botón «Excel» baja el reporte que estás viendo (con sus fechas y sucursal): una hoja de resumen y una por cada tabla, listas para sumar, ordenar y filtrar.',
                 ]],
                 'app' => ['where' => 'Menú › Reportes', 'steps' => [
                     'Toca un reporte y elige el período.',
+                    'En «Clientes en riesgo» toca a un cliente para llamarle o escribirle por WhatsApp con el mensaje listo.',
+                    'El botón de descarga (arriba) baja el reporte en Excel: se abre el navegador y el archivo queda en Descargas.',
                 ]],
                 'tips' => ['Solo ves los reportes de los módulos que puedes usar.'],
                 'req' => ['any' => ['reports.view']],
@@ -797,6 +821,18 @@ class Manual
                     'Planes: define qué módulos y límites incluye cada plan.',
                     'Suscripciones: asigna el plan a cada empresa, su vencimiento y excepciones.',
                     'Roles y Usuarios: permisos de cada rol y cuentas de acceso.',
+                ]],
+                'req' => ['super' => true],
+            ],
+            [
+                'id' => 'plataforma-novedades', 'module' => 'plataforma', 'title' => 'Anunciar novedades a los salones',
+                'summary' => 'Lo que aparece en la campanita de todas las empresas activas.',
+                'keywords' => 'novedades actualizaciones anuncio campanita script versión',
+                'web' => ['where' => 'Plataforma › Novedades', 'route' => 'system-updates.index', 'steps' => [
+                    'Cada actualización trae su script .sql con la novedad (título y descripción): al ejecutarlo aparece en la campanita de todos.',
+                    'Aquí puedes corregir el texto, ocultarla, programarla con una fecha futura o escribir una a mano.',
+                    'En «Solo para quienes tienen el permiso» limita quién la ve (p. ej. reports.view para una mejora de reportes).',
+                    'En la descripción, una línea en blanco separa párrafos y las líneas que empiezan con «- » son viñetas.',
                 ]],
                 'req' => ['super' => true],
             ],
