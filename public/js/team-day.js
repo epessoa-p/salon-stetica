@@ -126,7 +126,8 @@
                     html += '<a class="gtd-event' + (h < 44 ? ' is-short' : '') + '" href="' + esc(i.e.url || '#') + '" data-event'
                         + ' style="top:' + (px(i.from) + 1) + 'px;height:' + h + 'px;left:calc(' + (i.lane * w) + '% + 2px);width:calc(' + w + '% - 4px);'
                         + 'border-left-color:' + col + ';background:' + col + '1f"'
-                        + ' title="' + esc(i.p.wall.from + (i.p.wall.to ? '–' + i.p.wall.to : '') + ' · ' + i.p.client + ' · ' + i.p.service + ' · ' + i.p.status_label) + '">'
+                        + ' data-tip-id="' + esc(i.e.id) + '"'
+                        + ' aria-label="' + esc(i.p.wall.from + (i.p.wall.to ? '–' + i.p.wall.to : '') + ' · ' + i.p.client + ' · ' + i.p.service + ' · ' + i.p.status_label) + '">'
                         + '<span class="gtd-ev-time">' + (i.p.outside ? '⚠ ' : '') + esc(i.p.wall.from) + (i.p.wall.to ? '–' + esc(i.p.wall.to) : '')
                         + (i.p.paid ? ' <span class="gtd-pay is-paid">✔ Cobrada</span>' : i.p.unpaid ? ' <span class="gtd-pay is-unpaid">Sin cobrar</span>' : '') + '</span>'
                         + '<span class="gtd-ev-client">' + esc(i.p.client) + '</span>'

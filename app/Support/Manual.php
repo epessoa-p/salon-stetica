@@ -244,9 +244,10 @@ class Manual
             [
                 'id' => 'agenda-ver', 'module' => 'agenda', 'title' => 'Ver la agenda y cambiar el estado de una cita',
                 'summary' => 'Calendario, lista de citas, confirmaciones y reprogramaciones.',
-                'keywords' => 'calendario citas estado confirmada atendida no asistió cancelar reprogramar vista día por profesional columnas equipo',
+                'keywords' => 'calendario citas estado confirmada atendida no asistió cancelar reprogramar vista día por profesional columnas equipo detalle tooltip pasar mouse hoy',
                 'web' => ['where' => 'Agenda › Calendario / Citas', 'route' => 'appointments.index', 'steps' => [
                     'En Calendario ves el mes, la semana o el día. Elige un profesional para ver solo sus citas y su horario de fondo.',
+                    'Pasa el mouse sobre una cita para ver su detalle sin abrirla: cliente y teléfono, servicio, profesional, horario, estado, precio, si está cobrada y su nota. El día de hoy aparece con un borde de color.',
                     'La vista «Día» muestra una columna por profesional: arriba su nombre y cuántas citas tiene, en blanco sus horas de trabajo y rayado si ese día no trabaja. Haz clic en un hueco de su columna para agendarle una cita a esa hora.',
                     'En Citas tienes la lista con filtros por estado, fecha y cliente.',
                     'Abre una cita para editarla o cambiar su estado: pendiente, confirmada, en atención, completada, no asistió o cancelada.',
@@ -461,10 +462,10 @@ class Manual
             [
                 'id' => 'ventas-historial', 'module' => 'ventas', 'title' => 'Ver, imprimir o anular ventas',
                 'summary' => 'Historial de ventas con su detalle y su ticket.',
-                'keywords' => 'ventas historial anular reimprimir ticket',
+                'keywords' => 'ventas historial anular reimprimir ticket logo',
                 'web' => ['where' => 'Ventas › Ventas', 'route' => 'sales.index', 'steps' => [
                     'Busca la venta y pulsa «Ver» para el detalle: ítems, pagos y comisiones.',
-                    'Desde ahí puedes reimprimir el ticket.',
+                    'Desde ahí puedes reimprimir el ticket. Lleva arriba el logo de tu empresa (se carga en Mi empresa); si no tienes logo, sale solo con el nombre.',
                     'Con permiso, puedes anular la venta: se revierte el dinero, el stock y las comisiones.',
                 ]],
                 'app' => ['where' => 'Menú › Ventas', 'steps' => [

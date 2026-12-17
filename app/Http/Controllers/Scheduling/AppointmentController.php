@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\Branch;
 use App\Models\Client;
+use App\Models\CompanySetting;
 use App\Models\Personal;
 use App\Models\Service;
 use App\Services\AppointmentService;
@@ -14,6 +15,7 @@ use App\Support\BranchFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
@@ -109,8 +111,20 @@ class AppointmentController extends Controller
             $query->where('starts_at', '<=', Carbon::parse($request->input('end')));
         }
 
+        $settings = CompanySetting::current($companyId);
+        $query->with('branch');
+        $multiBranch = Branch::where('company_id', $companyId)->count() > 1;
+
         $events = $query->get()->map(fn (Appointment $a) => [
             'id' => $a->id,
+            // Detalle para el tooltip al pasar el mouse.
+            'tip' => [
+                'specialist' => $a->specialist?->full_name,
+                'phone' => $a->client?->phone,
+                'price' => $a->price !== null ? $settings->money($a->price) : null,
+                'notes' => $a->notes ? Str::limit($a->notes, 140) : null,
+                'branch' => $multiBranch ? $a->branch?->name : null,
+            ],
             // Para la vista «Día» por profesional: columna, hora de pared del salón y textos sueltos.
             'personal_id' => $a->personal_id,
             'wall' => ['date' => $a->starts_at->toDateString(), 'from' => $a->starts_at->format('H:i'), 'to' => optional($a->ends_at)->format('H:i')],

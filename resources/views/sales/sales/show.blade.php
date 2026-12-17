@@ -200,6 +200,9 @@
 {{-- ================= Ticket de impresión (80 mm) ================= --}}
 <div class="ticket">
     <div class="t-center">
+        @if($company?->logo && \Illuminate\Support\Facades\Storage::disk('public')->exists($company->logo))
+            <img class="t-logo" src="{{ asset('storage/' . $company->logo) }}" alt="{{ $company->name }}" data-test="ticket-logo">
+        @endif
         <div class="t-strong t-big">{{ $setting->invoice_business_name ?: $company?->name }}</div>
         @if($setting->invoice_nit ?: $company?->ruc)<div>NIT/RUC: {{ $setting->invoice_nit ?: $company?->ruc }}</div>@endif
         @if($setting->invoice_address ?: $company?->address)<div>{{ $setting->invoice_address ?: $company?->address }}</div>@endif
@@ -260,6 +263,8 @@
             font-size: 11px; line-height: 1.35; color: #000;
         }
         .t-center { text-align: center; }
+        /* Logo de la empresa (Mi empresa › logo) */
+        .t-logo { display: block; margin: 0 auto 4px; max-width: 46mm; max-height: 22mm; object-fit: contain; }
         .t-strong { font-weight: 700; }
         .t-big { font-size: 13px; }
         .t-row { display: flex; justify-content: space-between; gap: 6px; }

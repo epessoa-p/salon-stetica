@@ -112,6 +112,12 @@
                 { url: '{{ route('appointments.schedule-events') }}', extraParams: function () { return { personal_id: person.value }; } }
             ],
             eventDisplay: 'block',
+            // Tooltip con el detalle de la cita (ver «Tooltip» más abajo).
+            eventDidMount: function (info) {
+                if (info.event.display === 'background' || !info.event.extendedProps.wall) return;
+                info.el.setAttribute('data-tip-id', info.event.id);
+                info.el.removeAttribute('title');
+            },
             dateClick: function (info) {
                 // Nueva cita en un modal, con el día (y la hora, en la vista semanal) ya puestos.
                 newAppointment(info.dateStr.slice(0, 10), info.dateStr.length > 10 ? info.dateStr.slice(11, 16) : '', person.value);
@@ -128,6 +134,65 @@
         });
         calendar.render();
         document.addEventListener('appointment:saved', function () { calendar.refetchEvents(); });
+
+        // Tooltip: al pasar el mouse por una cita (Mes, Semana y Día) muestra su detalle.
+        var tip = document.createElement('div');
+        tip.className = 'cal-tip';
+        tip.setAttribute('role', 'tooltip');
+        document.body.appendChild(tip);
+        var tipFor = null, tipTimer = null;
+        function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+        function tipHtml(e) {
+            var p = e.extendedProps, t = p.tip || {}, w = p.wall || {};
+            var row = function (icon, text) { return text ? '<div class="cal-tip-row"><i class="bi ' + icon + '"></i><span>' + esc(text) + '</span></div>' : ''; };
+            var pay = p.paid ? '<span class="cal-tip-pay is-paid">✔ Cobrada</span>' : (p.unpaid ? '<span class="cal-tip-pay is-unpaid">Sin cobrar</span>' : '');
+            return '<div class="cal-tip-head" style="border-color:' + esc(e.backgroundColor || '#A85585') + '">'
+                + '<div class="cal-tip-client">' + esc(p.client) + '</div>'
+                + '<div class="cal-tip-status"><span class="cal-tip-dot" style="background:' + esc(e.backgroundColor || '#6b7280') + '"></span>' + esc(p.status_label) + pay + '</div></div>'
+                + row('bi-clock', (w.from || '') + (w.to ? ' – ' + w.to : ''))
+                + row('bi-scissors', p.service)
+                + row('bi-person-badge', t.specialist)
+                + row('bi-telephone', t.phone)
+                + row('bi-cash-coin', t.price)
+                + row('bi-shop', t.branch)
+                + (p.outside ? row('bi-exclamation-triangle', 'Fuera del horario del profesional') : '')
+                + (t.notes ? '<div class="cal-tip-notes">' + esc(t.notes) + '</div>' : '');
+        }
+        function placeTip(target) {
+            var r = target.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, gap = 8;
+            var vw = window.innerWidth, vh = window.innerHeight, left, top;
+            if (r.right + gap + tw <= vw - 8) { left = r.right + gap; top = r.top; }          // a la derecha
+            else if (r.left - gap - tw >= 8) { left = r.left - gap - tw; top = r.top; }       // a la izquierda
+            else {                                                                           // abajo o arriba
+                left = Math.min(Math.max(8, r.left), vw - tw - 8);
+                top = r.bottom + gap + th <= vh - 8 ? r.bottom + gap : r.top - gap - th;
+            }
+            tip.style.left = left + 'px';
+            tip.style.top = Math.min(Math.max(8, top), vh - th - 8) + 'px';
+        }
+        function hideTip() { clearTimeout(tipTimer); tipFor = null; tip.classList.remove('show'); }
+        el.addEventListener('mouseover', function (ev) {
+            var target = ev.target.closest('[data-tip-id]');
+            if (!target || target === tipFor) return;
+            var e = calendar.getEventById(target.getAttribute('data-tip-id'));
+            if (!e) return;
+            clearTimeout(tipTimer);
+            tipFor = target;
+            tipTimer = setTimeout(function () {
+                if (tipFor !== target) return;
+                tip.innerHTML = tipHtml(e);
+                tip.classList.add('show');
+                placeTip(target);
+            }, 150);
+        });
+        el.addEventListener('mouseout', function (ev) {
+            if (!tipFor) return;
+            var to = ev.relatedTarget;
+            if (to && tipFor.contains(to)) return;
+            hideTip();
+        });
+        window.addEventListener('scroll', hideTip, true);
+        el.addEventListener('mousedown', hideTip);
 
         function onPerson() {
             document.getElementById('cal-schedule-legend').classList.toggle('d-none', !person.value);
@@ -183,6 +248,26 @@
     .gtd-pay.is-unpaid { background: #fef3c7; color: #b45309; }
     .gtd-empty { padding: 2rem; text-align: center; color: #6b7280; }
     .fc .gl-team-day { overflow: visible; }
+
+    /* Tooltip de cita */
+    .cal-tip { position: fixed; z-index: 1080; width: 260px; max-width: calc(100vw - 16px); background: #fff; color: #1f2937; border-radius: .6rem;
+        box-shadow: 0 10px 30px rgba(0,0,0,.18); border: 1px solid #ece6ee; padding: .6rem .75rem; font-size: .8rem; line-height: 1.35;
+        pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .12s; }
+    .cal-tip.show { opacity: 1; visibility: visible; }
+    .cal-tip-head { border-left: 4px solid; padding-left: .5rem; margin-bottom: .45rem; }
+    .cal-tip-client { font-weight: 700; font-size: .88rem; }
+    .cal-tip-status { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; color: #4b5563; font-size: .74rem; }
+    .cal-tip-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .cal-tip-pay { font-size: .66rem; font-weight: 700; padding: 0 5px; border-radius: 6px; }
+    .cal-tip-pay.is-paid { background: #d1fae5; color: #047857; }
+    .cal-tip-pay.is-unpaid { background: #fef3c7; color: #b45309; }
+    .cal-tip-row { display: flex; gap: .45rem; align-items: baseline; padding: 1px 0; }
+    .cal-tip-row i { color: #A85585; width: 14px; flex: none; }
+    .cal-tip-notes { margin-top: .4rem; padding: .35rem .5rem; background: #faf7fb; border-radius: .4rem; color: #4b5563; font-style: italic; white-space: pre-line; }
+
+    /* Día de hoy: borde remarcado (vistas Mes y Semana) */
+    .fc .fc-daygrid-day.fc-day-today { box-shadow: inset 0 0 0 2px #A85585; }
+    .fc .fc-timegrid-col.fc-day-today { box-shadow: inset 2px 0 0 #A85585, inset -2px 0 0 #A85585; }
 </style>
 @endpush
 @endif
