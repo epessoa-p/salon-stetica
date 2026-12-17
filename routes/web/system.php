@@ -77,3 +77,11 @@ Route::middleware('check-role:super_admin')->prefix('admin/system-updates')->nam
     Route::put('/{systemUpdate}', [\App\Http\Controllers\System\SystemUpdateController::class, 'update'])->name('update');
     Route::delete('/{systemUpdate}', [\App\Http\Controllers\System\SystemUpdateController::class, 'destroy'])->name('destroy');
 });
+
+// Datos de prueba: generar y borrar lotes en empresas demo (solo super admin)
+Route::middleware('check-role:super_admin')->prefix('admin/demo-data')->name('demo-data.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\System\DemoDataController::class, 'index'])->name('index');
+    Route::post('/', [\App\Http\Controllers\System\DemoDataController::class, 'generate'])->name('generate');
+    Route::post('/mark', [\App\Http\Controllers\System\DemoDataController::class, 'mark'])->name('mark');
+    Route::delete('/batches/{batch}', [\App\Http\Controllers\System\DemoDataController::class, 'destroy'])->name('destroy');
+});

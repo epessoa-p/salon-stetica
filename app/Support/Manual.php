@@ -86,7 +86,7 @@ class Manual
             'marketing' => 'marketing', 'reports' => 'reportes',
             'personal' => 'personal', 'cargos' => 'personal', 'schedules' => 'personal',
             'my-company' => 'configuracion', 'branches' => 'configuracion', 'payment-methods' => 'configuracion', 'settings' => 'configuracion',
-            'companies' => 'plataforma', 'plans' => 'plataforma', 'subscriptions' => 'plataforma', 'roles' => 'plataforma', 'users' => 'plataforma', 'currencies' => 'plataforma', 'system-updates' => 'plataforma',
+            'companies' => 'plataforma', 'plans' => 'plataforma', 'subscriptions' => 'plataforma', 'roles' => 'plataforma', 'users' => 'plataforma', 'currencies' => 'plataforma', 'system-updates' => 'plataforma', 'demo-data' => 'plataforma',
             'updates' => 'inicio', 'notifications' => 'inicio',
         ][$prefix] ?? null;
     }
@@ -838,6 +838,20 @@ class Manual
                     'En «Solo para quienes tienen el permiso» limita quién la ve (p. ej. reports.view para una mejora de reportes).',
                     'En la descripción, una línea en blanco separa párrafos y las líneas que empiezan con «- » son viñetas.',
                 ]],
+                'req' => ['super' => true],
+            ],
+            [
+                'id' => 'plataforma-datos-prueba', 'module' => 'plataforma', 'title' => 'Generar datos de prueba en una empresa demo',
+                'summary' => 'Ventas, citas, compras, gastos y clientes de ejemplo para mostrar o probar el sistema.',
+                'keywords' => 'datos de prueba demo demostración generar ventas citas compras gastos clientes lote borrar',
+                'web' => ['where' => 'Plataforma › Datos de prueba', 'route' => 'demo-data.index', 'steps' => [
+                    'Primero marca la empresa como demo: elígela y escribe su nombre para confirmar. Solo en empresas demo se puede generar; nunca marques un salón real.',
+                    'Elige el rango de fechas y qué generar (todo o por separado) con la cantidad de cada cosa en el rango.',
+                    'Si la empresa está vacía, marca «Catálogo base»: crea servicios, productos con stock, personal, proveedores y una caja.',
+                    'Todo pasa por la lógica real: las ventas descuentan stock y generan comisiones y pagos con un profesional al azar en cada línea; las citas pasadas quedan atendidas y cobradas, canceladas o sin asistencia; las compras suman stock; los gastos salen de la caja del día. Cada día abre y cierra su turno de caja.',
+                    'Cada generación queda como un lote. «Borrar» quita todo lo del lote y restaura el stock y los costos, sin tocar lo demás.',
+                ]],
+                'tips' => ['Si el salón demo registró algo a mano usando datos de un lote (p. ej. una venta a un cliente de prueba), primero borra eso: el lote no se borra a medias.'],
                 'req' => ['super' => true],
             ],
         ];

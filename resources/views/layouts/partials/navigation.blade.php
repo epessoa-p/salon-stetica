@@ -166,6 +166,7 @@
                 ['label' => 'Roles',         'icon' => 'bi-shield-lock',    'built' => true, 'route' => 'roles.index',          'pattern' => 'roles.*'],
                 ['label' => 'Usuarios',      'icon' => 'bi-person-gear',    'built' => true, 'route' => 'users.index',          'pattern' => 'users.*'],
                 ['label' => 'Novedades',     'icon' => 'bi-megaphone',      'built' => true, 'route' => 'system-updates.index', 'pattern' => 'system-updates.*', 'visible' => (bool) $u->is_super_admin],
+                ['label' => 'Datos de prueba', 'icon' => 'bi-database-add', 'built' => true, 'route' => 'demo-data.index',      'pattern' => 'demo-data.*',     'visible' => (bool) $u->is_super_admin],
             ],
         ],
     ];

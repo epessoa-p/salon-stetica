@@ -23,6 +23,8 @@ class Company extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        // Empresa de demostración: admite datos de prueba. No es fillable: solo lo cambia Plataforma › Datos de prueba.
+        'is_demo' => 'boolean',
         'deleted_at' => 'datetime',
     ];
 
