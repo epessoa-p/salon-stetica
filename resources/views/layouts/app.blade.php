@@ -683,14 +683,21 @@
         padding: 2px 8px 4px;
     }
 
-    /* Secciones del menú tipo tarjeta con color (una por sección vía --sec) */
+    /* Secciones del menú (una por sección vía --sec): ícono en un cuadro de color;
+       abierta = tarjeta con un tinte de su color; el fondo del menú es el del tema. */
     .nav-section {
-        margin: 0 2px 6px;
-        border-radius: 9px;
-        overflow: hidden;
-        background: #ffffff;
-        border: 1px solid color-mix(in srgb, var(--sec) 22%, transparent);
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        margin: 0 0 4px;
+        border-radius: 14px;
+        border: 1px solid transparent;
+        background: transparent;
+        transition: background .2s ease, border-color .2s ease;
+    }
+
+    .nav-section:has(> .collapse.show),
+    .nav-section:has(> .collapsing) {
+        background: color-mix(in srgb, var(--sec) 6%, #ffffff);
+        border-color: color-mix(in srgb, var(--sec) 26%, #ffffff);
+        box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--sec) 30%, transparent);
     }
 
     .nav-section-toggle {
@@ -700,29 +707,85 @@
         justify-content: space-between;
         gap: 8px;
         border: 0;
-        padding: 7px 10px;
-        font-size: 0.7rem;
+        border-radius: 12px;
+        padding: 6px 8px;
+        font-size: 0.84rem;
         font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: color-mix(in srgb, var(--sec) 78%, #1b1b1b);
-        background: color-mix(in srgb, var(--sec) 12%, #ffffff);
-        transition: background 0.2s ease, color 0.2s ease;
-    }
-
-    /* Sección abierta: encabezado a todo color con texto blanco */
-    .nav-section-toggle[aria-expanded="true"] {
-        color: #ffffff;
-        background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 88%, #ffffff) 0%, var(--sec) 100%);
+        text-transform: none;
+        letter-spacing: 0;
+        /* Sobre el fondo del tema: el color de la sección mezclado con el texto del menú (claro u oscuro) */
+        color: color-mix(in srgb, var(--sec) 72%, var(--company-nav-text));
+        background: transparent;
+        transition: background 0.2s ease;
     }
 
     .nav-section-toggle:hover {
-        filter: brightness(0.97);
+        background: color-mix(in srgb, var(--sec) 10%, transparent);
+    }
+
+    /* Abierta: el título va sobre la tarjeta clara */
+    .nav-section-toggle[aria-expanded="true"] {
+        color: color-mix(in srgb, var(--sec) 82%, #111827);
     }
 
     .nav-section-label {
         display: flex;
         align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .nav-sec-icon {
+        position: relative;
+        flex: none;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        color: #ffffff;
+        font-size: 0.9rem;
+        background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 78%, #ffffff) 0%, var(--sec) 100%);
+        box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--sec) 70%, transparent);
+    }
+
+    /* Punto: la pantalla actual está dentro de esta sección */
+    .nav-section.is-current .nav-sec-icon::after {
+        content: '';
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #22c55e;
+        border: 2px solid #ffffff;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+
+    .nav-sec-end {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex: none;
+    }
+
+    /* Cantidad de pantallas de la sección (solo cerrada) */
+    .nav-count {
+        min-width: 22px;
+        height: 18px;
+        padding: 0 6px;
+        border-radius: 999px;
+        display: inline-grid;
+        place-items: center;
+        font-size: 0.68rem;
+        font-weight: 700;
+        color: inherit;
+        background: color-mix(in srgb, var(--sec) 16%, transparent);
+    }
+
+    .nav-section-toggle[aria-expanded="true"] .nav-count {
+        display: none;
     }
 
     .nav-chevron {
@@ -734,24 +797,27 @@
         transform: rotate(180deg);
     }
 
-    /* Cuerpo de la sección: fondo blanco, ítems legibles con acento de la sección */
     .nav-section .collapse,
     .nav-section .collapsing {
-        background: #ffffff;
+        background: transparent;
     }
 
+    /* Pantallas de la sección: con una guía vertical bajo el ícono */
     .nav-section-items {
-        padding: 4px;
-        margin: 0;
+        margin: 2px 8px 8px 22px;
+        padding: 0 0 0 10px;
+        border-left: 2px solid color-mix(in srgb, var(--sec) 22%, transparent);
     }
 
     .nav-section .app-link {
-        color: #4b5563;
-        padding: 5px 8px;
+        color: #374151;
+        padding: 6px 8px;
+        border-radius: 8px;
     }
 
     .nav-section .app-link i {
-        color: var(--sec);
+        color: color-mix(in srgb, var(--sec) 85%, #111827);
+        margin-right: 4px;
     }
 
     .nav-section .app-link:hover {
@@ -761,8 +827,8 @@
     }
 
     .nav-section .app-link.active {
-        background: color-mix(in srgb, var(--sec) 14%, #ffffff);
-        color: var(--sec);
+        background: color-mix(in srgb, var(--sec) 15%, #ffffff);
+        color: color-mix(in srgb, var(--sec) 85%, #111827);
         border-color: transparent;
         box-shadow: none;
         font-weight: 600;
@@ -1025,34 +1091,28 @@
         html.sidebar-collapsed .app-sidebar .nav-section .collapse,
         html.sidebar-collapsed .app-sidebar .nav-section .collapsing { display: none !important; }
 
-        /* Principal: solo el ícono, centrado */
-        html.sidebar-collapsed .app-sidebar > ul .app-link {
-            display: grid;
-            place-items: center;
-            padding: 8px 0;
-            font-size: 1.05rem;
-        }
+        html.sidebar-collapsed .app-sidebar .nav-section-items { margin: 0; padding: 0; border: 0; }
         html.sidebar-collapsed .app-sidebar .app-link:hover { transform: none; }
 
-        /* Cada sección: un botón cuadrado con su ícono en su color */
-        html.sidebar-collapsed .app-sidebar .nav-section {
-            margin: 0 2px 6px;
-            border-radius: 10px;
+        /* Cada sección: solo su cuadro de color, centrado (sin tarjeta ni contador) */
+        html.sidebar-collapsed .app-sidebar .nav-section,
+        html.sidebar-collapsed .app-sidebar .nav-section:has(> .collapse.show) {
+            margin: 0 0 6px;
+            border-color: transparent;
+            background: transparent;
+            box-shadow: none;
         }
+        html.sidebar-collapsed .app-sidebar .nav-sec-end { display: none !important; }
         html.sidebar-collapsed .app-sidebar .nav-section-toggle,
         html.sidebar-collapsed .app-sidebar .nav-section-toggle[aria-expanded="true"] {
             justify-content: center;
-            padding: 9px 0;
-            font-size: 1.05rem;
-            color: var(--sec);
-            background: color-mix(in srgb, var(--sec) 12%, #ffffff);
+            padding: 5px 0;
+            background: transparent;
         }
-        html.sidebar-collapsed .app-sidebar .nav-section-label i { margin: 0 !important; }
-        /* Sección de la pantalla actual (o con su menú abierto): a todo color */
-        html.sidebar-collapsed .app-sidebar .nav-section.is-current .nav-section-toggle,
+        html.sidebar-collapsed .app-sidebar .nav-sec-icon { width: 36px; height: 36px; border-radius: 11px; font-size: 1.05rem; }
+        /* Con su menú flotante abierto: un halo de su color */
         html.sidebar-collapsed .app-sidebar .nav-section-toggle.is-open {
-            color: #ffffff;
-            background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 88%, #ffffff) 0%, var(--sec) 100%);
+            background: color-mix(in srgb, var(--sec) 16%, transparent);
         }
     }
 
@@ -1079,7 +1139,7 @@
         color: #ffffff;
         background: linear-gradient(135deg, color-mix(in srgb, var(--sec) 88%, #ffffff) 0%, var(--sec) 100%);
     }
-    .nav-flyout .nav-section-items { padding: 4px; }
+    .nav-flyout .nav-section-items { padding: 4px; margin: 0; border: 0; }
     .nav-flyout .app-link { color: #4b5563; padding: 6px 10px; white-space: nowrap; }
     .nav-flyout .app-link i { color: var(--sec); }
     .nav-flyout .app-link:hover { background: color-mix(in srgb, var(--sec) 10%, #ffffff); color: #111827; transform: none; }

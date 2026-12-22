@@ -8,6 +8,18 @@
     // Los built=false se muestran deshabilitados con badge "Próx.".
     $sections = [
         [
+            // Principal: para todos (sin permiso). «Mi asistencia» solo para quien tiene ficha de personal.
+            'label' => 'Principal',
+            'icon'  => 'bi-grid-1x2-fill',
+            'color' => '#2563eb',
+            'items' => [
+                ['label' => 'Dashboard',      'icon' => 'bi-house',             'built' => true, 'route' => 'dashboard',       'pattern' => 'dashboard',       'visible' => true],
+                ['label' => 'Mi asistencia',  'icon' => 'bi-person-check',      'built' => true, 'route' => 'attendance.mine', 'pattern' => 'attendance.mine',
+                    'visible' => $co && \App\Models\Personal::where('company_id', $co->id)->where('user_id', $u->id)->exists()],
+                ['label' => 'Manual de uso',  'icon' => 'bi-journal-bookmark',  'built' => true, 'route' => 'manual.index',    'pattern' => 'manual.*',        'visible' => true],
+            ],
+        ],
+        [
             'label' => 'Clientes',
             'icon'  => 'bi-people-fill',
             'color' => '#ec4899',
@@ -172,30 +184,7 @@
     ];
 @endphp
 
-{{-- Principal --}}
-<div class="sidebar-section-title">Principal</div>
-<ul class="nav flex-column gap-1 mb-2">
-    <li class="nav-item">
-        <a class="nav-link app-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}" title="Dashboard">
-            <i class="bi bi-house"></i> <span class="nav-text">Dashboard</span>
-        </a>
-    </li>
-    {{-- Para quien tiene ficha de personal: marcar y ver su asistencia, sin permisos. --}}
-    @if($co && \App\Models\Personal::where('company_id', $co->id)->where('user_id', $u->id)->exists())
-        <li class="nav-item">
-            <a class="nav-link app-link {{ request()->routeIs('attendance.mine') ? 'active' : '' }}" href="{{ route('attendance.mine') }}" title="Mi asistencia">
-                <i class="bi bi-person-check"></i> <span class="nav-text">Mi asistencia</span>
-            </a>
-        </li>
-    @endif
-    <li class="nav-item">
-        <a class="nav-link app-link {{ request()->routeIs('manual.*') ? 'active' : '' }}" href="{{ route('manual.index') }}" title="Manual de uso">
-            <i class="bi bi-journal-bookmark"></i> <span class="nav-text">Manual de uso</span>
-        </a>
-    </li>
-</ul>
-
-{{-- Secciones colapsables --}}
+{{-- Secciones colapsables (la primera es «Principal») --}}
 @foreach($sections as $section)
     @php
         // Visibilidad explícita de la sección completa (p. ej. Plataforma: solo super admin).
@@ -232,8 +221,15 @@
         <button class="nav-section-toggle" type="button" data-bs-toggle="collapse"
                 data-bs-target="#{{ $collapseId }}" aria-expanded="{{ $isActive ? 'true' : 'false' }}"
                 data-label="{{ $section['label'] }}" aria-label="{{ $section['label'] }}">
-            <span class="nav-section-label"><i class="bi {{ $section['icon'] }} me-2"></i><span class="nav-text">{{ $section['label'] }}</span></span>
-            <i class="bi bi-chevron-down nav-chevron"></i>
+            {{-- Ícono en un cuadro de color; con un punto si la pantalla actual está en esta sección. --}}
+            <span class="nav-section-label">
+                <span class="nav-sec-icon" @if($isActive) title="Estás en esta sección" @endif><i class="bi {{ $section['icon'] }}"></i></span>
+                <span class="nav-text">{{ $section['label'] }}</span>
+            </span>
+            <span class="nav-sec-end">
+                <span class="nav-count" aria-hidden="true">{{ count($items) }}</span>
+                <i class="bi bi-chevron-down nav-chevron"></i>
+            </span>
         </button>
         <div class="collapse {{ $isActive ? 'show' : '' }}" id="{{ $collapseId }}"
              data-section-key="{{ $sectionKey }}" data-force-open="{{ $isActive ? '1' : '0' }}">
