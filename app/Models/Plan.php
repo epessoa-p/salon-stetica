@@ -34,7 +34,7 @@ class Plan extends Model
         'clients' => 'crm',
         'appointments' => 'scheduling',
         'services' => 'catalog', 'service-categories' => 'catalog',
-        'sales' => 'sales', 'quotes' => 'sales', 'returns' => 'sales',
+        'sales' => 'sales', 'quotes' => 'sales', 'returns' => 'sales', 'gift-cards' => 'sales',
         'combos' => 'catalog', 'packages' => 'catalog',
         'products' => 'inventory', 'product-categories' => 'inventory', 'brands' => 'inventory', 'stock' => 'inventory',
         'suppliers' => 'purchasing', 'purchases' => 'purchasing', 'purchase-returns' => 'purchasing',

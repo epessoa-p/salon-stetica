@@ -60,14 +60,14 @@
         <select name="personal_id" id="personal_id" class="form-select" data-search>
             <option value="">Sin asignar</option>
             @foreach($specialists as $sp)
-                <option value="{{ $sp->id }}" {{ (string) old('personal_id', $appointment?->personal_id ?? request('personal_id')) === (string) $sp->id ? 'selected' : '' }}>{{ $sp->full_name }}</option>
+                <option value="{{ $sp->id }}" data-branch="{{ $sp->branch_id }}" {{ (string) old('personal_id', $appointment?->personal_id ?? request('personal_id')) === (string) $sp->id ? 'selected' : '' }}>{{ $sp->full_name }}</option>
             @endforeach
         </select>
     </div>
 
     <div class="col-md-6">
-        <label class="form-label">Sucursal</label>
-        <select name="branch_id" class="form-select">
+        <label class="form-label" for="branch_id">Sucursal</label>
+        <select name="branch_id" id="branch_id" class="form-select">
             <option value="">Sin sucursal</option>
             @foreach($branches as $branch)
                 <option value="{{ $branch->id }}" {{ (string) old('branch_id', $appointment?->branch_id ?? ($prefillBranch ?? null)) === (string) $branch->id ? 'selected' : '' }}>{{ $branch->name }}</option>

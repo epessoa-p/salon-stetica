@@ -213,7 +213,7 @@ class PublicCatalog
     {
         $items = $this->productQuery($company)->with(['category', 'brand'])->orderBy('name')->get()
             ->map(function (Product $p) {
-                $category = $p->getRelation('category');
+                $category = $p->categoryRow();
 
                 return $this->item($p, [
                     'category'  => $category?->active ? self::title($category->name) : null,

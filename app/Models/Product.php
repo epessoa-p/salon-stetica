@@ -38,6 +38,16 @@ class Product extends Model
         return $this->belongsTo(ProductCategory::class, 'product_category_id');
     }
 
+    /**
+     * La categoría (fila de product_categories). Ojo: $product->category NO sirve:
+     * la tabla tiene una columna antigua `category` (product/raw_material/supply)
+     * que tapa a la relación y devuelve ese texto.
+     */
+    public function categoryRow(): ?ProductCategory
+    {
+        return $this->relationLoaded('category') ? $this->getRelation('category') : $this->category()->first();
+    }
+
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);

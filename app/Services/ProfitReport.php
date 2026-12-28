@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\DB;
  *  - Los descuentos sobre el total, los impuestos y las devoluciones se reparten
  *    entre las líneas en proporción, para que la suma coincida con la venta.
  *  - El costo es el costo actual del producto (no se guarda el de cada venta).
+ *  - Lo pagado con una gift card de cortesía (regalada por el salón) no es
+ *    ingreso: se resta de lo vendido, como un descuento.
  *  - Todo cuenta en la fecha de la venta. La ganancia neta resta, además, los
  *    gastos operativos del período (sin proveedores, que ya entran como costo,
  *    comisiones, propinas, devoluciones ni traspasos).
@@ -55,11 +57,13 @@ class ProfitReport
     public function build(): array
     {
         $sales = DB::table('sales as s')->leftJoin('clients as c', 'c.id', '=', 's.client_id')
+            ->leftJoin('gift_cards as g', 'g.id', '=', 's.gift_card_id')
             ->where('s.company_id', $this->companyId)->where('s.status', 'completada')->whereNull('s.deleted_at')
             ->whereBetween('s.sale_date', [$this->from, $this->to])
             ->when($this->branchId, fn ($q) => $q->where('s.branch_id', $this->branchId))
             ->orderByDesc('s.sale_date')->orderByDesc('s.id')
-            ->get(['s.id', 's.sale_number', 's.sale_date', 's.created_at', 's.total', 's.returned_total', 's.client_name', 'c.full_name']);
+            ->get(['s.id', 's.sale_number', 's.sale_date', 's.created_at', 's.total', 's.returned_total', 's.client_name', 'c.full_name',
+                DB::raw('CASE WHEN g.is_courtesy = 1 THEN s.gift_card_applied ELSE 0 END as courtesy')]);
 
         $lines = DB::table('sale_details as d')->join('sales as s', 's.id', '=', 'd.sale_id')
             ->leftJoin('products as p', 'p.id', '=', 'd.product_id')
@@ -83,6 +87,7 @@ class ProfitReport
         $ranks = ['productos' => [], 'servicios' => []];
         $days = [];
         $rows = [];
+        $courtesy = 0.0;
 
         foreach ($sales as $sale) {
             $own = $this->saleBuckets($sale, $lines->get($sale->id, collect()), $commissions->get($sale->id, collect()), $ranks);
@@ -106,6 +111,7 @@ class ProfitReport
             if (!$inScope) {
                 continue;
             }
+            $courtesy += (float) $sale->courtesy;
 
             $day = substr((string) $sale->sale_date, 0, 10);
             $days[$day] ??= ['date' => $day, 'sold' => 0.0, 'profit' => 0.0];
@@ -133,7 +139,9 @@ class ProfitReport
             'scope'    => $this->scope,
             'from'     => $this->from->toDateString(),
             'to'       => $this->to->toDateString(),
-            'summary'  => ['revenue' => round($revenue, 2), 'cost' => round($cost, 2), 'profit' => round($profit, 2), 'margin' => $this->margin($profit, $revenue)],
+            'summary'  => ['revenue' => round($revenue, 2), 'cost' => round($cost, 2), 'profit' => round($profit, 2), 'margin' => $this->margin($profit, $revenue),
+                // Ya restado de los ingresos: lo pagado con gift cards de cortesía.
+                'courtesy' => round($courtesy, 2)],
             'products' => $this->bucketRow($buckets['productos']),
             'services' => $this->bucketRow($buckets['servicios']),
             'net'      => $this->scope === 'ambos' ? $this->net($profit) : null,
@@ -149,7 +157,7 @@ class ProfitReport
     /** Reparte una venta entre productos y servicios, y suma a los rankings. */
     protected function saleBuckets(object $sale, $lines, $commissions, array &$ranks): array
     {
-        $net = (float) $sale->total - (float) $sale->returned_total;
+        $net = (float) $sale->total - (float) $sale->returned_total - (float) ($sale->courtesy ?? 0);
         $weight = fn ($l) => (float) $l->quantity > 0 ? (float) $l->total * ((float) $l->quantity - (float) $l->returned_quantity) / (float) $l->quantity : 0.0;
         $weights = $lines->sum($weight);
         // Lo que diferencia las líneas del total: descuento global, cupón, puntos, impuesto.

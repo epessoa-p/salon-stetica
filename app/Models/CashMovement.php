@@ -162,7 +162,7 @@ class CashMovement extends Model
             return true;
         }
 
-        foreach ([PayablePayment::class, ReceivablePayment::class, CommissionSettlement::class, PurchaseOrder::class, PurchaseReturn::class] as $model) {
+        foreach ([PayablePayment::class, ReceivablePayment::class, CommissionSettlement::class, PurchaseOrder::class, PurchaseReturn::class, GiftCard::class] as $model) {
             if ($model::withoutGlobalScopes()->where('cash_movement_id', $this->id)->exists()) {
                 return true;
             }

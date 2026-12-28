@@ -82,6 +82,16 @@
                 + (clash ? '<div class="mt-1 text-danger fw-semibold"><i class="bi bi-x-octagon"></i> Choca con otra cita: no se podrá guardar.</div>' : '');
         }
 
+        // Al elegir especialista, su sucursal queda elegida (si está en la lista; se puede cambiar).
+        var branch = $('[name="branch_id"]');
+        if (person && branch) {
+            person.addEventListener('change', function () {
+                var opt = person.options[person.selectedIndex];
+                var b = opt && opt.getAttribute('data-branch');
+                if (b && branch.querySelector('option[value="' + b + '"]')) branch.value = b;
+            });
+        }
+
         [person, startsAt, duration].forEach(function (el) { el && el.addEventListener('change', refresh); });
         refresh();
     }

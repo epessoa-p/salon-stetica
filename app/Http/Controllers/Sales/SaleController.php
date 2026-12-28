@@ -141,7 +141,7 @@ class SaleController extends Controller
         }
 
         try {
-            [$reversals, $canceled, $credit] = DB::transaction(fn () => $this->voidInTransaction($sale));
+            [$reversals, $canceled, $credit, $gift] = DB::transaction(fn () => $this->voidInTransaction($sale));
         } catch (DomainException $e) {
             return back()->withErrors(['error' => $e->getMessage()]);
         }
@@ -156,6 +156,9 @@ class SaleController extends Controller
         }
         if ($credit > 0) {
             $message .= ' El saldo a favor usado (' . number_format($credit, 2) . ') volvió al cliente.';
+        }
+        if ($gift > 0) {
+            $message .= ' Lo pagado con gift card (' . number_format($gift, 2) . ') volvió a su saldo.';
         }
         if ($sale->on_credit) {
             $message .= ' Se canceló su cuenta por cobrar.';
@@ -200,6 +203,7 @@ class SaleController extends Controller
         $canceled = $this->memberships->cancelForVoidedSale($sale) + $this->packages->cancelForVoidedSale($sale);
         $this->loyalty->reverseForVoidedSale($sale);
         $credit = $this->credit->reverseForVoidedSale($sale);
+        $gift = app(\App\Services\GiftCardService::class)->reverseForVoidedSale($sale);
 
         foreach ($sale->items()->whereNotNull('product_id')->get() as $item) {
             $this->stock->move((int) $item->product_id, (float) $item->quantity, 'entrada', $sale->company_id, $sale->sale_number, 'Anulación venta ' . $sale->sale_number, $sale->branch_id);
@@ -260,7 +264,7 @@ class SaleController extends Controller
             }
         }
 
-        return [$reversals, $canceled, $credit];
+        return [$reversals, $canceled, $credit, $gift];
     }
 
     // ---- Helpers ----

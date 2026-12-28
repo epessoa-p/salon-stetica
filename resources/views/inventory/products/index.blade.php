@@ -52,7 +52,7 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td>{{ $product->category?->name ?? '—' }}</td>
+                                <td>{{ $product->categoryRow()?->name ?? '—' }}</td>
                                 <td>{{ $product->brand?->name ?? '—' }}</td>
                                 <td class="text-end fw-semibold">{{ number_format($product->price, 2) }}</td>
                                 <td class="text-center">

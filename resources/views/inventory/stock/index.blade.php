@@ -56,7 +56,7 @@
                                         <div class="fw-semibold">{{ $product->name }}</div>
                                         <small class="text-muted">SKU: {{ $product->sku }}</small>
                                     </td>
-                                    <td>{{ $product->category?->name ?? '—' }}</td>
+                                    <td>{{ $product->categoryRow()?->name ?? '—' }}</td>
                                     @foreach($columns as $w)<td class="text-center">{{ $fmt($byWarehouse[$product->id][$w->id] ?? 0) }}</td>@endforeach
                                     <td class="text-center fw-semibold">{{ $fmt($warehouse ? ($byWarehouse[$product->id][$warehouse->id] ?? 0) : $product->current_stock) }} {{ $product->unit }}</td>
                                     <td class="text-center">{{ rtrim(rtrim(number_format($product->min_stock, 2), '0'), '.') }}</td>

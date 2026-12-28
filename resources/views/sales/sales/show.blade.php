@@ -144,6 +144,11 @@
                         @if((float) $sale->credit_applied > 0)
                             <tr><td colspan="5" class="text-end text-muted"><i class="bi bi-wallet2"></i> Pagado con saldo a favor</td><td class="text-end pe-3">{{ number_format($sale->credit_applied, 2) }}</td></tr>
                         @endif
+                        @if((float) $sale->gift_card_applied > 0)
+                            <tr><td colspan="5" class="text-end text-muted"><i class="bi bi-gift"></i> Pagado con gift card
+                                @if($sale->giftCard)@if(auth()->user()->is_super_admin || auth()->user()->hasPermissionInCompany('gift-cards.view', auth()->user()->getCurrentCompany()))<a href="{{ route('gift-cards.show', $sale->giftCard) }}">{{ $sale->giftCard->code }}</a>@else{{ $sale->giftCard->code }}@endif @if($sale->giftCard->is_courtesy)<span class="badge bg-light text-dark border">Cortesía</span>@endif @endif</td>
+                                <td class="text-end pe-3">{{ number_format($sale->gift_card_applied, 2) }}</td></tr>
+                        @endif
                         @if($sale->on_credit && $sale->receivable)
                             @php $rcv = $sale->receivable; @endphp
                             <tr><td colspan="5" class="text-end text-muted"><i class="bi bi-journal-text"></i> Venta a crédito · quedó pendiente (vence {{ $rcv->due_date->format('d/m/Y') }})</td><td class="text-end pe-3">{{ number_format($rcv->amount, 2) }}</td></tr>
@@ -233,6 +238,7 @@
     <div class="t-row t-strong t-big"><span>TOTAL</span><span>{{ $setting->money($sale->total) }}</span></div>
     @if((float) $sale->tip > 0)<div class="t-row"><span>Propina</span><span>{{ number_format($sale->tip, 2) }}</span></div>@endif
     @if((float) $sale->credit_applied > 0)<div class="t-row"><span>Saldo a favor</span><span>−{{ number_format($sale->credit_applied, 2) }}</span></div>@endif
+    @if((float) $sale->gift_card_applied > 0)<div class="t-row"><span>Gift card {{ $sale->giftCard?->code }}</span><span>−{{ number_format($sale->gift_card_applied, 2) }}</span></div>@endif
     @php $ticketPays = $sale->paymentSummary(); @endphp
     @if(count($ticketPays) > 1 || collect($ticketPays)->contains(fn ($p) => $p['currency']))
         @foreach($ticketPays as $p)

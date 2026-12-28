@@ -83,6 +83,8 @@ Route::prefix('v1')->name('api.')->group(function () {
             Route::get('sales', [SalesController::class, 'index'])->name('sales');
             Route::post('sales', [SalesController::class, 'store'])->name('sales.store');
             Route::get('sales/{sale}', [SalesController::class, 'show'])->name('sales.show');
+            Route::get('gift-cards/lookup', [\App\Http\Controllers\Api\V1\GiftCardsController::class, 'lookup'])->name('gift-cards.lookup');
+            Route::post('gift-cards/{id}/activate', [\App\Http\Controllers\Api\V1\GiftCardsController::class, 'activate'])->whereNumber('id')->name('gift-cards.activate');
 
             // Caja: abrir, ingreso/gasto rápido y cierre con arqueo
             Route::get('cash', [CashController::class, 'index'])->name('cash');

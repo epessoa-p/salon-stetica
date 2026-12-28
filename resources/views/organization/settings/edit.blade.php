@@ -138,6 +138,25 @@
                                 <input type="number" min="1" max="365" name="receivable_default_days" class="form-control no-uppercase" value="{{ old('receivable_default_days', $setting->receivable_default_days) }}">
                                 <div class="form-text">Se propone en el punto de venta; se puede cambiar en cada venta.</div>
                             </div>
+                            <div class="col-md-6">
+                                <label class="form-label small" for="gift_card_months"><i class="bi bi-gift"></i> Vigencia de una gift card (meses)</label>
+                                <input type="number" min="0" max="120" name="gift_card_months" id="gift_card_months" class="form-control no-uppercase" value="{{ old('gift_card_months', $setting->gift_card_months) }}">
+                                <div class="form-text">Se propone al venderla y se puede cambiar. 0 = no vencen.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label small" for="gift_card_amounts">Montos rápidos de gift card</label>
+                                <input type="text" name="gift_card_amounts" id="gift_card_amounts" class="form-control no-uppercase" maxlength="100" placeholder="100,200,500" value="{{ old('gift_card_amounts', $setting->gift_card_amounts) }}">
+                                <div class="form-text">Separados por coma. Aparecen como botones al venderla.</div>
+                            </div>
+                            <div class="col-12">
+                                <div class="form-check form-switch">
+                                    <input type="hidden" name="split_payments" value="0">
+                                    <input class="form-check-input" type="checkbox" name="split_payments" value="1" id="split_payments"
+                                           @checked(old('split_payments', $setting->split_payments || $setting->isMultiCurrency())) @disabled($setting->isMultiCurrency())>
+                                    <label class="form-check-label" for="split_payments"><i class="bi bi-wallet2"></i> Permitir dividir el pago</label>
+                                </div>
+                                <div class="form-text">En la ventana de cobro del Punto de Venta aparece «Dividir en varios pagos»: por ejemplo, una parte en efectivo y el resto con QR o tarjeta.@if($setting->isMultiCurrency()) Como el salón cobra en varias monedas, siempre está permitido.@endif</div>
+                            </div>
                             @if($setting->isMultiCurrency())
                                 <div class="col-12">
                                     <div class="form-check form-switch">

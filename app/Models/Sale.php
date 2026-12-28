@@ -17,7 +17,7 @@ class Sale extends Model
         'company_id', 'branch_id', 'client_id', 'personal_id', 'cash_session_id', 'sale_number',
         'client_name', 'client_phone', 'client_document', 'sale_date',
         'subtotal', 'tax', 'discount', 'membership_discount', 'package_discount', 'loyalty_points_redeemed', 'loyalty_discount',
-        'loyalty_points_earned', 'total', 'tip', 'credit_applied', 'on_credit', 'returned_total', 'quote_id', 'coupon_id', 'coupon_discount', 'promotion_discount', 'tip_settlement_id', 'payment_method', 'status',
+        'loyalty_points_earned', 'total', 'tip', 'credit_applied', 'gift_card_id', 'gift_card_applied', 'on_credit', 'returned_total', 'quote_id', 'coupon_id', 'coupon_discount', 'promotion_discount', 'tip_settlement_id', 'payment_method', 'status',
         'notes', 'created_by',
     ];
 
@@ -29,6 +29,7 @@ class Sale extends Model
         'membership_discount' => 'decimal:2',
         'package_discount' => 'decimal:2',
         'credit_applied' => 'decimal:2',
+        'gift_card_applied' => 'decimal:2',
         'on_credit' => 'boolean',
         'coupon_discount' => 'decimal:2',
         'promotion_discount' => 'decimal:2',
@@ -150,6 +151,12 @@ class Sale extends Model
         return $this->belongsTo(Coupon::class)->withTrashed();
     }
 
+    /** Gift card con que se pagó parte o todo. */
+    public function giftCard(): BelongsTo
+    {
+        return $this->belongsTo(GiftCard::class)->withoutGlobalScopes();
+    }
+
     /** Citas cobradas con esta venta. */
     public function appointments(): HasMany
     {
@@ -169,12 +176,12 @@ class Sale extends Model
 
     /**
      * Lo que entró en dinero por la venta (sin propina): el total menos lo
-     * pagado con saldo a favor y, si fue a crédito, menos lo que quedó
+     * pagado con saldo a favor o gift card y, si fue a crédito, menos lo que quedó
      * pendiente más lo que ya se abonó.
      */
     public function paidInMoney(): float
     {
-        $money = (float) $this->total - (float) $this->credit_applied;
+        $money = (float) $this->total - (float) $this->credit_applied - (float) $this->gift_card_applied;
         if ($this->on_credit && ($r = $this->receivable)) {
             $money -= (float) $r->amount - (float) $r->paid_amount;
         }

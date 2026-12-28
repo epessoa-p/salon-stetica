@@ -83,12 +83,19 @@ class SettingController extends Controller
             'sale_padding'             => ['required', 'integer', 'min:1', 'max:12'],
             'quote_valid_days'         => ['required', 'integer', 'min:1', 'max:365'],
             'receivable_default_days'  => ['required', 'integer', 'min:1', 'max:365'],
+            // Gift cards: si el formulario no los trae (otros orígenes), se mantienen.
+            'gift_card_months'         => ['sometimes', 'required', 'integer', 'min:0', 'max:120'],
+            'gift_card_amounts'        => ['sometimes', 'nullable', 'string', 'max:100', 'regex:/^[0-9.,\s]*$/'],
             'appointment_slot_minutes' => ['required', 'integer', 'min:5', 'max:240'],
             'attendance_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:120'],
             'amount_step'              => ['required', 'in:' . implode(',', array_keys(CompanySetting::AMOUNT_STEPS))],
         ]);
 
         $validated['tax_included'] = $request->boolean('tax_included');
+        // Pago dividido: solo si el formulario lo trae (otros orígenes no lo apagan).
+        if ($request->has('split_payments')) {
+            $validated['split_payments'] = $request->boolean('split_payments');
+        }
         // Multimoneda: solo se muestra (y se guarda) si el salón cobra en otras monedas.
         if ($request->has('commission_in_payment_currency')) {
             $validated['commission_in_payment_currency'] = $request->boolean('commission_in_payment_currency');

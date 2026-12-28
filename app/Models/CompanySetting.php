@@ -28,6 +28,7 @@ class CompanySetting extends Model
         'loyalty_enabled', 'loyalty_amount_per_point', 'loyalty_point_value', 'loyalty_min_redeem', 'loyalty_expiry_months',
         'catalog_enabled', 'catalog_slug', 'catalog_whatsapp', 'catalog_message',
         'extra_currencies', 'commission_in_payment_currency', 'notification_groups',
+        'gift_card_months', 'gift_card_amounts', 'split_payments',
     ];
 
     protected $casts = [
@@ -49,6 +50,8 @@ class CompanySetting extends Model
         'loyalty_point_value'      => 'decimal:4',
         'loyalty_min_redeem'       => 'integer',
         'loyalty_expiry_months'    => 'integer',
+        'gift_card_months'         => 'integer',
+        'split_payments'           => 'boolean',
     ];
 
     protected $attributes = [
@@ -71,6 +74,9 @@ class CompanySetting extends Model
         'loyalty_point_value'      => 0.10,
         'loyalty_min_redeem'       => 100,
         'loyalty_expiry_months'    => 12,
+        'gift_card_months'         => 12,
+        'gift_card_amounts'        => '100,200,500',
+        'split_payments'           => false,
     ];
 
     /**
@@ -392,6 +398,12 @@ class CompanySetting extends Model
         return array_values(array_unique(array_filter($codes, fn ($c) => isset($all[$c]) && $c !== strtoupper((string) $this->currency))));
     }
 
+    /** ¿El POS permite repartir un cobro entre varias formas de pago? (con multimoneda, siempre) */
+    public function allowsSplitPayments(): bool
+    {
+        return (bool) $this->split_payments || $this->isMultiCurrency();
+    }
+
     /** ¿El salón cobra en más de una moneda? */
     public function isMultiCurrency(): bool
     {
@@ -575,6 +587,22 @@ class CompanySetting extends Model
     }
 
     /** Formatea un monto con el símbolo configurado. */
+    /** Montos rápidos para vender gift cards (los de Preferencias, válidos y sin repetir). */
+    public function giftCardAmounts(): array
+    {
+        return collect(explode(',', (string) $this->gift_card_amounts))
+            ->map(fn ($v) => round((float) trim($v), 2))
+            ->filter(fn ($v) => $v > 0)->unique()->sort()->values()->all();
+    }
+
+    /** Vencimiento que se propone al vender una gift card hoy (null = no vence). */
+    public function giftCardExpiry(): ?\Illuminate\Support\Carbon
+    {
+        $months = (int) $this->gift_card_months;
+
+        return $months > 0 ? today()->addMonthsNoOverflow($months) : null;
+    }
+
     public function money($amount): string
     {
         return trim($this->symbolFor(null) . ' ' . number_format((float) $amount, 2));

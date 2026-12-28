@@ -45,6 +45,8 @@
         coupon: '',             // código de cupón escrito por la cajera
         redeem: 0,
         credit: 0,
+        giftCode: '',           // gift card: código y cuánto usar ('' = lo más posible)
+        giftAmount: '',
         onCredit: false,        // venta a crédito: se cobra solo el anticipo
         downPayment: 0,
         dueDays: C.creditDays || 30,
@@ -53,6 +55,7 @@
         // Multimoneda: cada pago con su forma y su monto EN SU MONEDA ('' = lo que falta).
         payments: [],
         changeMethod: '',
+        split: false,           // pago dividido en una sola moneda (multimoneda usa líneas siempre)
         filter: 'all',
         search: '',
         version: 0,             // cambia con cada modificación del carrito
@@ -461,6 +464,17 @@
         if (document.activeElement !== input) input.value = state.credit || '';
     }
 
+    /** Gift card: muestra el bloque si hay código y el saldo que informó el servidor. */
+    function renderGift() {
+        const open = state.giftOpen || !!state.giftCode;
+        $('pos-gift').classList.toggle('d-none', !open);
+        $('pos-gift-open').classList.toggle('d-none', open);
+        const g = quoteFresh() ? state.quote.gift_card : null;
+        $('pos-gift-info').innerHTML = g
+            ? `Saldo <strong>${money(g.balance)}</strong>${state.quote.gift_card_applied > 0 ? ` · queda ${money(g.remaining)}` : ''}`
+            : '';
+    }
+
     /** Lo máximo de saldo que se puede usar: el saldo o el total, lo menor. */
     function creditMax() {
         const balance = state.client ? Number(state.client.credit) || 0 : 0;
@@ -535,7 +549,8 @@
         html += row('Total', money(t.total), 'total');
         if (t.tip > 0) html += row('<i class="bi bi-heart"></i> Propina', money(t.tip));
         if (t.credit_applied > 0) html += row('<i class="bi bi-wallet2"></i> Saldo a favor', '− ' + money(t.credit_applied), 'benefit');
-        if (t.tip > 0 || t.credit_applied > 0) html += row('A cobrar', money(t.charge), 'charge');
+        if (t.gift_card_applied > 0) html += row(`<i class="bi bi-gift"></i> Gift card ${esc(t.gift_card ? t.gift_card.code : '')}`, '− ' + money(t.gift_card_applied), 'benefit');
+        if (t.tip > 0 || t.credit_applied > 0 || t.gift_card_applied > 0) html += row('A cobrar', money(t.charge), 'charge');
         if (t.on_credit) {
             html += row('<i class="bi bi-journal-text"></i> Anticipo (se cobra ahora)', money(t.charge_now), 'charge');
             html += row('Queda a crédito', money(t.pending || 0));
@@ -552,18 +567,47 @@
         // Lo que se cobra ahora (a crédito, solo el anticipo).
         const now = t.charge_now ?? t.charge;
         $('pos-mobile-total').textContent = money(now);
+        $('pos-cart-total').textContent = money(t.total);
+        const saved = discounts + t.membership_discount + t.package_discount + (t.promotion_discount || 0) + (t.coupon_discount || 0) + t.loyalty_discount;
+        const count = state.lines.reduce((s, l) => s + l.qty, 0);
+        $('pos-cart-sub').innerHTML = count
+            ? `${count} ${count === 1 ? 'ítem' : 'ítems'}${saved > 0 ? ` · <span class="benefit">ahorro ${money(saved)}</span>` : ''}`
+            : '';
+        $('pos-due-label').textContent = t.on_credit ? 'Anticipo a cobrar ahora' : 'A cobrar';
+        $('pos-due-amount').textContent = money(now);
+        renderTipQuick(t.total);
         renderCash(now);
     }
 
+    /** Propina rápida: sin propina o un % del total, redondeado a la regla de la empresa. */
+    function renderTipQuick(total) {
+        const box = $('pos-tip-quick');
+        if (!(total > 0)) { box.innerHTML = ''; return; }
+        const step = Number(STEP) || 0.01;
+        const opts = [0, ...[5, 10, 15].map((p) => Math.round((total * p / 100) / step) * step)];
+        box.innerHTML = opts.map((v, i) => {
+            const val = v.toFixed(2);
+            return `<button type="button" data-tip="${val}" class="${Math.abs(state.tip - v) < 0.005 ? 'active' : ''}">${i === 0 ? 'Sin propina' : [5, 10, 15][i - 1] + ' % · ' + fmt(v)}</button>`;
+        }).join('');
+    }
+
+    /** ¿El pago va en líneas (forma + monto)? Siempre con multimoneda; en una moneda, al dividirlo. */
+    const usesLines = () => C.multi || state.split;
+
     function renderPay() {
+        // Dividido en una moneda: cada línea elige su forma, los botones sobran.
+        $('pos-pay').classList.toggle('d-none', state.split && !C.multi);
+        $('pos-split-toggle').innerHTML = C.split && !C.multi && !state.split
+            ? '<button type="button" class="pos-link" data-act="split-payment"><i class="bi bi-plus-slash-minus"></i> Dividir en varios pagos</button>'
+            : '';
         $('pos-pay').innerHTML = C.paymentMethods.map((m) =>
             `<button type="button" data-pay="${esc(m.code)}" class="${state.payment === m.code ? 'active' : ''}">
                 <i class="bi ${esc(m.icon)}"></i><span>${esc(m.name)}</span>
             </button>`).join('');
         const method = C.paymentMethods.find((m) => m.code === state.payment);
-        $('pos-cash').classList.toggle('d-none', C.multi || !(method && method.cash));
-        $('pos-multi').classList.toggle('d-none', !C.multi);
-        if (C.multi) renderMultiRows();
+        $('pos-cash').classList.toggle('d-none', usesLines() || !(method && method.cash));
+        $('pos-multi').classList.toggle('d-none', !usesLines());
+        if (usesLines()) renderMultiRows();
     }
 
     // ------------------------------------------------------------------
@@ -588,14 +632,14 @@
                 ${state.payments.length > 1 ? `<button type="button" class="btn-x" data-premove="${i}" title="Quitar este pago"><i class="bi bi-x-lg"></i></button>` : '<span></span>'}
                 <div class="eq" data-peq="${i}"></div>
             </div>`).join('')
-            + `<button type="button" class="pos-link" data-act="add-payment">+ Agregar otro pago</button>
+            + `<div class="d-flex gap-3"><button type="button" class="pos-link" data-act="add-payment">+ Agregar otro pago</button>${C.multi ? '' : '<button type="button" class="pos-link" data-act="single-payment">Pagar con una sola forma</button>'}</div>
                <div id="pos-multi-info"></div>`;
         updateMultiInfo();
     }
 
     /** Equivalentes, lo que falta, el vuelto y el tipo de cambio que falta (tras cada cálculo). */
     function updateMultiInfo() {
-        if (!C.multi || !$('pos-multi-info')) return;
+        if (!usesLines() || !$('pos-multi-info')) return;
         const plan = quoteFresh() ? state.quote.payments : null;
         const byIndex = {};
         (plan ? plan.lines : []).forEach((l) => { byIndex[l.index] = l; });
@@ -770,7 +814,30 @@
         $('pos-submit-label').textContent = state.submitting ? 'Cobrando…'
             : !state.lines.length ? 'Agrega algo para cobrar'
             : state.onCredit ? 'Registrar a crédito · cobra ' + money(quoteFresh() ? (state.quote.charge_now ?? state.downPayment) : state.downPayment)
-            : 'Cobrar ' + money(quoteFresh() ? (state.quote.charge_now ?? state.quote.charge) : naiveTotals().charge);
+            : 'Confirmar cobro · ' + money(quoteFresh() ? (state.quote.charge_now ?? state.quote.charge) : naiveTotals().charge);
+
+        // Carrito: el botón abre la ventana de cobro (los avisos se ven ahí).
+        const charge = quoteFresh() ? (state.quote.charge_now ?? state.quote.charge) : naiveTotals().charge_now;
+        const canOpen = state.lines.length > 0 && !state.submitting;
+        $('pos-open-pay').disabled = !canOpen;
+        $('pos-mobile-pay').disabled = !canOpen;
+        $('pos-open-pay-label').innerHTML = !state.lines.length ? 'Agrega algo para cobrar'
+            : 'Cobrar ' + esc(money(charge)) + '<kbd class="d-none d-xl-inline">Ctrl+Enter</kbd>';
+        const count = state.lines.reduce((s, l) => s + l.qty, 0);
+        $('pos-pay-who').textContent = (state.client ? state.client.name : (state.clientName || 'Cliente ocasional'))
+            + ' · ' + count + ' ' + (count === 1 ? 'ítem' : 'ítems');
+    }
+
+    // ------------------------------------------------------------------
+    //  Ventana de cobro
+    // ------------------------------------------------------------------
+    let payModal = null;
+    const payOpen = () => $('pos-pay-modal').classList.contains('show');
+
+    function openPay() {
+        if (!state.lines.length || state.submitting) return;
+        payModal = payModal || bootstrap.Modal.getOrCreateInstance($('pos-pay-modal'));
+        payModal.show();
     }
 
     function payload() {
@@ -778,9 +845,9 @@
             client_id: state.client ? state.client.id : null,
             client_name: state.client ? null : (state.clientName || null),
             personal_id: state.principal || null,
-            payment_method: C.multi && state.payments.length ? state.payments[0].method : state.payment,
-            payments: C.multi ? state.payments.map((p) => ({ method: p.method, amount: p.amount === '' ? null : num(p.amount) })) : null,
-            change_method: C.multi ? (state.changeMethod || null) : null,
+            payment_method: usesLines() && state.payments.length ? state.payments[0].method : state.payment,
+            payments: usesLines() ? state.payments.map((p) => ({ method: p.method, amount: p.amount === '' ? null : num(p.amount) })) : null,
+            change_method: usesLines() ? (state.changeMethod || null) : null,
             cash_session_id: state.cashSession || null,
             // Con caja manda la de la caja (también en el servidor).
             branch_id: currentSession() && currentSession().branch_id ? null : (state.branch || null),
@@ -788,6 +855,8 @@
             redeem_points: state.redeem || 0,
             coupon_code: state.coupon || null,
             credit_amount: state.credit || 0,
+            gift_card_code: state.giftCode || null,
+            gift_card_amount: state.giftCode && state.giftAmount !== '' ? num(state.giftAmount) : null,
             on_credit: state.onCredit ? 1 : 0,
             down_payment: state.onCredit ? state.downPayment : null,
             due_days: state.onCredit ? state.dueDays : null,
@@ -885,6 +954,7 @@
         renderTotals();
         renderPoints();
         renderCredit();
+        renderGift();
         renderCreditSale();
         updateMultiInfo();
         renderCheckout();
@@ -983,6 +1053,15 @@
         // Profesional principal, propina, descuento global, puntos
         $('pos-principal').addEventListener('change', (e) => { state.principal = e.target.value; renderLines(); renderPrincipalBranch(); changed(); });
         $('pos-tip').addEventListener('input', (e) => { state.tip = Math.max(0, num(e.target.value)); changed(); });
+        $('pos-tip-quick').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-tip]');
+            if (!b) return;
+            state.tip = num(b.dataset.tip);
+            $('pos-tip').value = state.tip;
+            // El % puede no seguir la regla de redondeo exacta: se acepta tal cual.
+            $('pos-tip').step = stepFor(state.tip, state.tip);
+            changed();
+        });
         $('pos-totals').addEventListener('click', (e) => {
             if (!e.target.closest('[data-act="global"]')) return;
             state.showGlobal = true;
@@ -1024,6 +1103,10 @@
             state.credit = Math.max(0, num(e.target.value));
             changed();
         });
+        // Gift card
+        $('pos-gift-open').addEventListener('click', () => { state.giftOpen = true; renderGift(); $('pos-gift-code').focus(); });
+        $('pos-gift-code').addEventListener('input', (e) => { state.giftCode = e.target.value.trim().toUpperCase(); changed(); });
+        $('pos-gift-amount').addEventListener('input', (e) => { state.giftAmount = e.target.value; changed(); });
         $('credit-max').addEventListener('click', () => {
             state.credit = Math.round(creditMax() * 100) / 100;
             $('pos-credit-input').value = state.credit;
@@ -1054,6 +1137,18 @@
             renderCheckout();
             const method = C.paymentMethods.find((m) => m.code === state.payment);
             if (method && method.cash) $('pos-received').focus();
+        });
+        $('pos-split-toggle').addEventListener('click', (e) => {
+            if (!e.target.closest('[data-act="split-payment"]')) return;
+            // Dos líneas: la forma elegida (se escribe cuánto) y otra que toma lo que falta.
+            const first = state.payment || (C.paymentMethods[0] && C.paymentMethods[0].code);
+            const other = C.paymentMethods.find((m) => m.code !== first) || C.paymentMethods[0];
+            state.split = true;
+            state.changeMethod = '';
+            state.payments = [{ method: first, amount: '' }, { method: other.code, amount: '' }];
+            renderPay();
+            changed();
+            document.querySelector('[data-pamount="0"]')?.focus();
         });
         $('pos-received').addEventListener('input', (e) => { e.target.step = STEP; state.received = e.target.value; renderTotals(); });
         $('pos-quick').addEventListener('click', (e) => {
@@ -1105,6 +1200,15 @@
                 changed();
                 return;
             }
+            if (e.target.closest('[data-act="single-payment"]')) {
+                state.split = false;
+                state.payment = state.payments.length ? state.payments[0].method : state.payment;
+                state.payments = [];
+                state.changeMethod = '';
+                renderPay();
+                changed();
+                return;
+            }
             const save = e.target.closest('[data-rate-save]');
             if (save) saveRate(save.closest('[data-rate]'));
         });
@@ -1120,13 +1224,22 @@
 
         // Cobro y atajos
         $('pos-form').addEventListener('submit', onSubmit);
+        $('pos-open-pay').addEventListener('click', openPay);
+        $('pos-mobile-pay').addEventListener('click', openPay);
+        $('pos-pay-modal').addEventListener('shown.bs.modal', () => {
+            const method = C.paymentMethods.find((m) => m.code === state.payment);
+            if (!usesLines() && method && method.cash && !state.onCredit) $('pos-received').focus();
+            else if (!$('pos-submit').disabled) $('pos-submit').focus();
+        });
         document.addEventListener('keydown', (e) => {
             if (e.key === '/' && !isTyping(document.activeElement)) {
                 e.preventDefault();
                 $('pos-search').focus();
             } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
                 e.preventDefault();
-                if (!$('pos-submit').disabled) $('pos-form').requestSubmit();
+                // Primero abre la ventana de cobro; con ella abierta, confirma.
+                if (!payOpen()) openPay();
+                else if (!$('pos-submit').disabled) $('pos-form').requestSubmit();
             }
         });
     }
@@ -1157,6 +1270,7 @@
         state.payment = o.payment_method || null;
         if (Array.isArray(o.payments) && o.payments.length) {
             state.payments = o.payments.map((p) => ({ method: p.method, amount: p.amount === null || p.amount === undefined ? '' : String(p.amount) }));
+            state.split = !C.multi && !!C.split && o.payments.length > 1;
         }
         state.changeMethod = o.change_method || '';
         state.cashSession = o.cash_session_id ? String(o.cash_session_id) : '';
@@ -1167,6 +1281,10 @@
         state.showGlobal = state.globalDiscount > 0;
         state.redeem = parseInt(o.redeem_points, 10) || 0;
         state.credit = num(o.credit_amount);
+        state.giftCode = o.gift_card_code || '';
+        state.giftAmount = o.gift_card_amount === null || o.gift_card_amount === undefined ? '' : String(o.gift_card_amount);
+        $('pos-gift-code').value = state.giftCode;
+        $('pos-gift-amount').value = state.giftAmount;
         state.onCredit = o.on_credit === '1' || o.on_credit === 1 || o.on_credit === true;
         state.downPayment = num(o.down_payment);
         if (o.due_days) state.dueDays = parseInt(o.due_days, 10) || state.dueDays;
@@ -1237,6 +1355,7 @@
         renderLines();
         renderPrincipalBranch();
         changed();
+        if (C.reopenPay && state.lines.length) openPay();
     }
 
     init();

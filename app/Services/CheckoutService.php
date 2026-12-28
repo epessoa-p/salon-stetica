@@ -6,6 +6,7 @@ use App\Models\Client;
 use App\Models\Combo;
 use App\Models\Company;
 use App\Models\CompanySetting;
+use App\Models\GiftCard;
 use App\Models\MembershipPlan;
 use App\Models\PaymentMethod;
 use App\Models\Personal;
@@ -49,6 +50,7 @@ class CheckoutService
         protected StockService $stock,
         protected BranchResolver $branches,
         protected PaymentPlan $paymentPlan,
+        protected GiftCardService $giftCards,
     ) {
     }
 
@@ -77,6 +79,9 @@ class CheckoutService
             'redeem_points'   => ['nullable', 'integer', 'min:0'],
             'coupon_code'     => ['nullable', 'string', 'max:40'],
             'credit_amount'   => ['nullable', 'numeric', 'min:0'],
+            // Gift card: el código y, opcional, cuánto usar (vacío = lo más posible).
+            'gift_card_code'   => ['nullable', 'string', 'max:20'],
+            'gift_card_amount' => ['nullable', 'numeric', 'min:0'],
             'on_credit'       => ['nullable', 'boolean'],
             'down_payment'    => ['nullable', 'numeric', 'min:0'],
             'due_days'        => ['nullable', 'integer', 'min:1', 'max:365'],
@@ -342,9 +347,13 @@ class CheckoutService
             }
         }
 
+        // Gift card: la presenta quien sea (no hace falta elegir cliente). Como el
+        // saldo a favor, paga el total (no la propina). Sin monto, usa lo más posible.
+        [$giftApplied, $giftInfo] = $this->applyGiftCard($data, $companyId, round($total - $creditApplied, 2), $setting, $errors);
+
         // Venta a crédito: el cliente paga un anticipo (opcional, cubre la
         // propina) y el resto queda como cuenta por cobrar.
-        $chargeAll = round($total + $tip - $creditApplied, 2);
+        $chargeAll = round($total + $tip - $creditApplied - $giftApplied, 2);
         $onCredit = !empty($data['on_credit']);
         $downPayment = $onCredit ? round((float) ($data['down_payment'] ?? 0), 2) : $chargeAll;
         $pending = 0.0;
@@ -391,6 +400,8 @@ class CheckoutService
             'total'               => $total,
             'tip'                 => $tip,
             'credit_applied'      => $creditApplied,
+            'gift_card_applied'   => $giftApplied,
+            'gift_card'           => $giftInfo,
             'charge'              => $chargeAll,
             'on_credit'           => $onCredit,
             'down_payment'        => $onCredit ? $downPayment : 0.0,
@@ -484,6 +495,62 @@ class CheckoutService
             'name'  => $coupon->name,
             'value' => $coupon->valueLabel(CompanySetting::current($company->id)->currency_symbol),
         ]];
+    }
+
+    /**
+     * Gift card escrita en el cobro: [monto aplicado, resumen para la pantalla].
+     * Los errores se suman a $errors; el resumen viene aunque haya error de monto.
+     */
+    protected function applyGiftCard(array $data, int $companyId, float $payable, CompanySetting $setting, array &$errors): array
+    {
+        $code = trim((string) ($data['gift_card_code'] ?? ''));
+        if ($code === '') {
+            return [0.0, null];
+        }
+
+        $card = $this->giftCards->find($companyId, $code);
+        if (!$card) {
+            $errors[] = 'La gift card ' . GiftCard::normalizeCode($code) . ' no existe.';
+
+            return [0.0, null];
+        }
+
+        $balance = $card->balance();
+        $info = [
+            'id'         => $card->id,
+            'code'       => $card->code,
+            'balance'    => $balance,
+            'expires_on' => $card->expires_on?->toDateString(),
+            'status'     => $card->status(),
+            'remaining'  => $balance,
+        ];
+
+        if ($reason = $card->unusableReason()) {
+            $errors[] = $reason;
+
+            return [0.0, $info];
+        }
+
+        $asked = ($data['gift_card_amount'] ?? null);
+        $amount = ($asked === null || $asked === '' || (float) $asked <= 0)
+            ? min($balance, max(0, $payable))
+            : round((float) $asked, 2);
+
+        if ($amount > $balance + 0.001) {
+            $errors[] = 'La gift card ' . $card->code . ' tiene ' . $setting->money($balance) . ' de saldo.';
+
+            return [0.0, $info];
+        }
+        if ($amount > $payable + 0.001) {
+            $errors[] = 'Lo pagado con gift card no puede superar el total de la venta.';
+
+            return [0.0, $info];
+        }
+
+        $amount = round($amount, 2);
+        $info['remaining'] = round($balance - $amount, 2);
+
+        return [$amount, $info];
     }
 
     /** Primer paquete del cliente (el que vence antes) con sesiones para el servicio. */

@@ -98,7 +98,7 @@ class QuoteController extends Controller
                 'valid_until'     => today()->addDays(max(1, $setting->quote_valid_days) - 1)->toDateString(),
                 'status'          => 'pendiente',
                 'subtotal'        => $quote['subtotal'],
-                'discount'        => round($quote['line_discounts'] + $quote['membership_discount'] + $quote['package_discount'], 2),
+                'discount'        => round($quote['line_discounts'] + $quote['membership_discount'] + $quote['package_discount'] + $quote['promotion_discount'], 2),
                 'global_discount' => $quote['global_discount'],
                 'tax'             => $quote['tax'],
                 'total'           => $quote['total'],

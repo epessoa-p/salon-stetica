@@ -58,6 +58,8 @@ class SalesController extends ApiController
             'require_cash'      => (bool) $setting->require_cash_session,
             // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
             'multi_currency'    => $setting->isMultiCurrency(),
+            // Pago dividido en una sola moneda (Preferencias): las mismas líneas, a pedido.
+            'split_payments'    => $setting->allowsSplitPayments(),
             'can_edit_rates'    => $this->can('exchange_rates.edit'),
             'features'          => [
                 'coupons'        => $company->planAllows('marketing'),

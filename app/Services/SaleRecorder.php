@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Appointment;
 use App\Models\CashSession;
 use App\Models\CompanySetting;
+use App\Models\GiftCard;
 use App\Models\MembershipPlan;
 use App\Models\Product;
 use App\Models\Quote;
@@ -29,6 +30,7 @@ class SaleRecorder
         protected StockService $stock,
         protected ReceivableService $receivables,
         protected BranchResolver $branches,
+        protected GiftCardService $giftCards,
     ) {
     }
 
@@ -74,6 +76,8 @@ class SaleRecorder
             'total'                   => $quote['total'],
             'tip'                     => $quote['tip'],
             'credit_applied'          => $quote['credit_applied'],
+            'gift_card_id'            => ($quote['gift_card_applied'] ?? 0) > 0 ? $quote['gift_card']['id'] : null,
+            'gift_card_applied'       => $quote['gift_card_applied'] ?? 0,
             'on_credit'               => $quote['on_credit'],
             'quote_id'                => $this->convertibleQuoteId($validated['quote_id'] ?? null, $companyId),
             // La forma del pago, o «mixto» si se pagó con varias.
@@ -161,6 +165,11 @@ class SaleRecorder
             $this->credit->useInSale($sale, $quote['credit_applied']);
         }
 
+        // Gift card: su dinero ya entró al venderla; aquí solo baja su saldo.
+        if (($quote['gift_card_applied'] ?? 0) > 0) {
+            $this->giftCards->useInSale($sale, GiftCard::withoutGlobalScopes()->findOrFail($quote['gift_card']['id']), $quote['gift_card_applied']);
+        }
+
         if ($quote['on_credit']) {
             $this->receivables->createFromSale($sale, $quote['pending'], $quote['due_date']);
         }
@@ -182,7 +191,7 @@ class SaleRecorder
             // A crédito entra solo el anticipo (menos la propina, que va aparte).
             $money = $quote['on_credit']
                 ? round($quote['down_payment'] - $quote['tip'], 2)
-                : round($quote['total'] - $quote['credit_applied'], 2);
+                : round($quote['total'] - $quote['credit_applied'] - ($quote['gift_card_applied'] ?? 0), 2);
             if ($money > 0) {
                 $session->movements()->create([
                     'type'           => 'ingreso',

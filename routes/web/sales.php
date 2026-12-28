@@ -42,3 +42,21 @@ Route::prefix('admin/returns')->name('returns.')->middleware('check-permission:r
     Route::post('/sale/{sale}', [SaleReturnController::class, 'store'])->name('store')->middleware('check-permission:returns.create');
     Route::get('/{return}', [SaleReturnController::class, 'show'])->name('show');
 });
+
+// Gift cards: se venden aquí y se usan con su código en el punto de venta
+Route::prefix('admin/gift-cards')->name('gift-cards.')->middleware('check-permission:gift-cards.view')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Sales\GiftCardController::class, 'index'])->name('index');
+    Route::get('/create', [\App\Http\Controllers\Sales\GiftCardController::class, 'create'])->name('create')->middleware('check-permission:gift-cards.create');
+    Route::get('/clients', [\App\Http\Controllers\Sales\GiftCardController::class, 'clients'])->name('clients')->middleware('check-permission:gift-cards.create');
+    Route::post('/', [\App\Http\Controllers\Sales\GiftCardController::class, 'store'])->name('store')->middleware('check-permission:gift-cards.create');
+    // Lotes de tarjetas impresas por adelantado (sin activar hasta venderlas o regalarlas).
+    Route::get('/lotes', [\App\Http\Controllers\Sales\GiftCardController::class, 'batches'])->name('batches.index');
+    Route::get('/lotes/create', [\App\Http\Controllers\Sales\GiftCardController::class, 'batchCreate'])->name('batches.create')->middleware('check-permission:gift-cards.create');
+    Route::post('/lotes', [\App\Http\Controllers\Sales\GiftCardController::class, 'batchStore'])->name('batches.store')->middleware('check-permission:gift-cards.create');
+    Route::get('/lotes/{batch}/print', [\App\Http\Controllers\Sales\GiftCardController::class, 'batchPrint'])->name('batches.print');
+    Route::post('/lotes/{batch}/void-pending', [\App\Http\Controllers\Sales\GiftCardController::class, 'batchVoidPending'])->name('batches.void-pending')->middleware('check-permission:gift-cards.delete');
+    Route::post('/{giftCard}/activate', [\App\Http\Controllers\Sales\GiftCardController::class, 'activate'])->name('activate')->middleware('check-permission:gift-cards.create');
+    Route::get('/{giftCard}', [\App\Http\Controllers\Sales\GiftCardController::class, 'show'])->name('show');
+    Route::get('/{giftCard}/print', [\App\Http\Controllers\Sales\GiftCardController::class, 'print'])->name('print');
+    Route::delete('/{giftCard}', [\App\Http\Controllers\Sales\GiftCardController::class, 'destroy'])->name('destroy')->middleware('check-permission:gift-cards.delete');
+});

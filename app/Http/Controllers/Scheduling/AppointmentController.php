@@ -156,7 +156,11 @@ class AppointmentController extends Controller
             'appointment' => null,
             'prefillDate' => $request->input('date'),
             'prefillTime' => $request->input('time'),
-            'prefillBranch' => BranchFilter::current($request, $this->companyId()),
+            // Con especialista elegido (desde el calendario), su sucursal; si no tiene, la del filtro.
+            'prefillBranch' => ($request->filled('personal_id')
+                    ? Personal::where('company_id', $this->companyId())->whereKey($request->integer('personal_id'))->value('branch_id')
+                    : null)
+                ?: BranchFilter::current($request, $this->companyId()),
         ]);
 
         // Modal de «Nueva cita» (Citas, Calendario): solo el formulario, sin el layout.

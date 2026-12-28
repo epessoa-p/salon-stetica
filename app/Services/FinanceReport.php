@@ -100,7 +100,7 @@ class FinanceReport
         $unregistered = DB::table('sales')->where('company_id', $this->companyId)->whereNull('deleted_at')
             ->where('status', 'completada')->whereNull('cash_session_id')->where('on_credit', false)
             ->whereBetween('sale_date', [$this->from, $this->to])
-            ->selectRaw('COUNT(*) as n, COALESCE(SUM(total - returned_total - credit_applied), 0) as amount')
+            ->selectRaw('COUNT(*) as n, COALESCE(SUM(total - returned_total - credit_applied - gift_card_applied), 0) as amount')
             ->first();
 
         return [

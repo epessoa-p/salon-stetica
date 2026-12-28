@@ -46,7 +46,7 @@ class CollectedByCurrency
         // Ventas anteriores (sin pagos guardados): lo que entró en dinero, en la base.
         $legacy = $sales()->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('sale_payments')->whereColumn('sale_payments.sale_id', 's.id'))
             ->leftJoin('receivables as r', 'r.sale_id', '=', 's.id')
-            ->selectRaw('SUM(s.total + s.tip - s.credit_applied - COALESCE(r.amount, 0)) as base, COUNT(*) as n')->first();
+            ->selectRaw('SUM(s.total + s.tip - s.credit_applied - s.gift_card_applied - COALESCE(r.amount, 0)) as base, COUNT(*) as n')->first();
         if ($legacy && (float) $legacy->base > 0) {
             $add(null, (float) $legacy->base, (float) $legacy->base, (int) $legacy->n);
         }

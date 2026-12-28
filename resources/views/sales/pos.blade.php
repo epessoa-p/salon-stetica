@@ -26,6 +26,8 @@
         'currency'         => $setting->currency_symbol,
         // Multimoneda: con monedas adicionales el pago es una lista de líneas (forma + monto en su moneda).
         'multi'            => $setting->isMultiCurrency(),
+        // Pago dividido en una sola moneda (Preferencias): las mismas líneas, a pedido.
+        'split'            => $setting->allowsSplitPayments(),
         'canEditRates'     => auth()->user()->is_super_admin || auth()->user()->hasPermissionInCompany('exchange_rates.edit', auth()->user()->getCurrentCompany()),
         'taxLabel'         => $setting->tax_label,
         'taxRate'          => (float) $setting->tax_rate,
@@ -41,6 +43,8 @@
         'quoteId'          => old('quote_id', ($fromQuote['id'] ?? null)),
         // Citas que se cobran con esta venta (desde «Cobrar» en la cita).
         'appointmentIds'   => array_map('intval', (array) old('appointment_ids', $fromAppointment['ids'] ?? [])),
+        // Si el servidor rechazó el cobro, la ventana de cobro se reabre para corregir.
+        'reopenPay'        => $errors->any() && old('items'),
         'csrf'             => csrf_token(),
         'routes'           => [
             'quote'       => route('sales.pos.quote'),
@@ -68,6 +72,8 @@
             'redeem_points'   => old('redeem_points'),
             'coupon_code'     => old('coupon_code'),
             'credit_amount'   => old('credit_amount'),
+            'gift_card_code'  => old('gift_card_code'),
+            'gift_card_amount' => old('gift_card_amount'),
             'on_credit'       => old('on_credit'),
             'down_payment'    => old('down_payment'),
             'due_days'        => old('due_days'),
@@ -82,7 +88,7 @@
         <div>
             <h1 class="mb-0"><i class="bi bi-upc-scan"></i> Punto de Venta</h1>
             <p class="text-muted mb-0 small d-none d-md-block">
-                <kbd>/</kbd> buscar · <kbd>Enter</kbd> agregar el primero · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> cobrar
+                <kbd>/</kbd> buscar · <kbd>Enter</kbd> agregar el primero · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> cobrar (otra vez: confirmar)
             </p>
         </div>
         <div class="d-flex gap-2">
@@ -191,110 +197,18 @@
                     </div>
                 </div>
 
-                {{-- Totales --}}
-                <div class="pos-block pos-totals" id="pos-totals"></div>
-
-                {{-- Puntos --}}
-                <div class="pos-block d-none" id="pos-points"></div>
-
-                {{-- Saldo a favor --}}
-                <div class="pos-block d-none" id="pos-credit">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="pos-block-title mb-0"><i class="bi bi-wallet2"></i> Saldo a favor</span>
-                        <span class="small" id="credit-info"></span>
+                {{-- Pie del carrito: total y botón que abre el cobro --}}
+                <div class="pos-cart-foot">
+                    <div class="pos-cart-sum">
+                        <span>Total</span>
+                        <strong id="pos-cart-total">{{ $setting->currency_symbol }} 0.00</strong>
                     </div>
-                    <div class="d-flex gap-2 mt-2 align-items-center">
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                            <input type="number" id="pos-credit-input" class="form-control text-end no-uppercase" min="0" step="0.01" placeholder="Monto a usar">
-                        </div>
-                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="credit-max">Usar todo</button>
-                    </div>
-                    <div class="form-text">Paga parte o todo el total (no la propina).</div>
-                </div>
-
-                {{-- Propina --}}
-                <div class="pos-block">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <label class="pos-block-title mb-0" for="pos-tip"><i class="bi bi-heart"></i> Propina</label>
-                        <div class="input-group input-group-sm" style="width: 140px;">
-                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                            <input type="number" id="pos-tip" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
-                        </div>
-                    </div>
-                    <div class="form-text">Va íntegra al profesional principal; no es venta del salón.</div>
-                </div>
-
-                {{-- Pago --}}
-                <div class="pos-block">
-                    <div class="pos-block-title"><i class="bi bi-wallet2"></i> Forma de pago</div>
-                    <div class="pos-pay" id="pos-pay"></div>
-                    {{-- Multimoneda: líneas de pago, lo que falta, el vuelto y el tipo de cambio de hoy. --}}
-                    <div class="pos-multi d-none" id="pos-multi"></div>
-                    <div class="pos-cash d-none" id="pos-cash">
-                        <div class="d-flex gap-2 align-items-center">
-                            <label for="pos-received" class="small text-muted text-nowrap mb-0">Recibido</label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                                <input type="number" id="pos-received" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}">
-                            </div>
-                        </div>
-                        <div class="pos-quick" id="pos-quick"></div>
-                        <div class="pos-change" id="pos-change"></div>
-                    </div>
-                    @if($sellsOnCredit)
-                        <div class="form-check form-switch mt-2">
-                            <input class="form-check-input" type="checkbox" id="pos-on-credit">
-                            <label class="form-check-label small fw-semibold" for="pos-on-credit"><i class="bi bi-journal-text"></i> Venta a crédito</label>
-                        </div>
-                        <div class="pos-credit-sale d-none" id="pos-credit-sale">
-                            <div class="d-flex gap-2 align-items-center flex-wrap">
-                                <label for="pos-down" class="small text-muted text-nowrap mb-0">Anticipo</label>
-                                <div class="input-group input-group-sm">
-                                    <span class="input-group-text">{{ $setting->currency_symbol }}</span>
-                                    <input type="number" id="pos-down" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
-                                </div>
-                                <label for="pos-due" class="small text-muted text-nowrap mb-0">Vence en</label>
-                                <div class="input-group input-group-sm" style="max-width: 120px;">
-                                    <input type="number" id="pos-due" class="form-control text-end no-uppercase" min="1" max="365" value="{{ (int) $setting->receivable_default_days }}">
-                                    <span class="input-group-text">días</span>
-                                </div>
-                            </div>
-                            <div class="small mt-1" id="pos-credit-info"></div>
-                        </div>
-                    @endif
-                </div>
-
-                {{-- Caja y opciones --}}
-                <div class="pos-block">
-                    <div id="pos-cash-session"></div>
-                    <button class="btn btn-link btn-sm p-0 mt-1" type="button" data-bs-toggle="collapse" data-bs-target="#pos-more">
-                        <i class="bi bi-sliders"></i> Más opciones
-                    </button>
-                    <div class="collapse" id="pos-more">
-                        {{-- Con una sola sucursal no hay nada que elegir: el servidor la asigna. --}}
-                        {{-- Con una caja elegida la sucursal es la de la caja: solo se pregunta sin caja. --}}
-                        @if($branches->count() > 1)
-                            <div id="pos-branch-box">
-                                <label class="form-label small mt-2 mb-1" for="pos-branch">Sucursal</label>
-                                <select id="pos-branch" class="form-select form-select-sm">
-                                    @foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $defaultBranch)>{{ $b->name }}</option>@endforeach
-                                </select>
-                            </div>
-                        @endif
-                        <label class="form-label small mt-2 mb-1" for="pos-notes">Notas</label>
-                        <textarea id="pos-notes" rows="2" class="form-control form-control-sm"></textarea>
-                    </div>
-                </div>
-
-                {{-- Cobrar --}}
-                <div class="pos-checkout">
-                    <ul class="pos-errors d-none" id="pos-errors"></ul>
-                    <button type="submit" class="btn btn-success btn-lg w-100" id="pos-submit" disabled>
-                        <i class="bi bi-cash-coin"></i> <span id="pos-submit-label">Cobrar</span>
+                    <div class="pos-cart-sub" id="pos-cart-sub"></div>
+                    <button type="button" class="btn btn-success btn-lg w-100" id="pos-open-pay" disabled>
+                        <i class="bi bi-wallet2"></i> <span id="pos-open-pay-label">Agrega algo para cobrar</span>
                     </button>
                     @if($canQuote)
-                        <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2" id="pos-save-quote" disabled>
+                        <button type="button" class="btn btn-link btn-sm w-100 mt-1 text-secondary" id="pos-save-quote" disabled>
                             <i class="bi bi-file-earmark-text"></i> Guardar como cotización
                         </button>
                     @endif
@@ -302,13 +216,162 @@
             </aside>
         </div>
 
+        {{-- ===================== Cobro (modal) ===================== --}}
+        {{-- Va dentro del formulario: sus campos viajan con el POST de la venta. --}}
+        <div class="modal fade pos-pay-modal" id="pos-pay-modal" tabindex="-1" aria-labelledby="pos-pay-title" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="pos-pay-title"><i class="bi bi-cash-coin"></i> Cobrar venta</h5>
+                            <div class="small text-muted" id="pos-pay-who"></div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                    </div>
+                    <div class="modal-body p-0">
+                        <div class="pos-pay-grid">
+                            {{-- Resumen: lo que se cobra y lo que lo cambia --}}
+                            <div class="pos-pay-summary">
+                                <div class="pos-due">
+                                    <div class="pos-due-label" id="pos-due-label">A cobrar</div>
+                                    <div class="pos-due-amount" id="pos-due-amount">{{ $setting->currency_symbol }} 0.00</div>
+                                </div>
+
+                                {{-- Totales --}}
+                                <div class="pos-block pos-totals" id="pos-totals"></div>
+
+                                {{-- Puntos --}}
+                                <div class="pos-block d-none" id="pos-points"></div>
+
+                                {{-- Saldo a favor --}}
+                                <div class="pos-block d-none" id="pos-credit">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="pos-block-title mb-0"><i class="bi bi-wallet2"></i> Saldo a favor</span>
+                                        <span class="small" id="credit-info"></span>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2 align-items-center">
+                                        <div class="input-group input-group-sm">
+                                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                                            <input type="number" id="pos-credit-input" class="form-control text-end no-uppercase" min="0" step="0.01" placeholder="Monto a usar">
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-outline-primary text-nowrap" id="credit-max">Usar todo</button>
+                                    </div>
+                                    <div class="form-text">Paga parte o todo el total (no la propina).</div>
+                                </div>
+
+                                {{-- Gift card: se abre con «+ Pagar con gift card» (o si ya hay un código) --}}
+                                <div class="pos-block">
+                                    <button type="button" class="pos-link" id="pos-gift-open"><i class="bi bi-gift"></i> + Pagar con gift card</button>
+                                    <div class="d-none" id="pos-gift">
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <label class="pos-block-title mb-0" for="pos-gift-code"><i class="bi bi-gift"></i> Gift card</label>
+                                            <span class="small" id="pos-gift-info"></span>
+                                        </div>
+                                        <div class="d-flex gap-2 mt-2">
+                                            <input type="text" id="pos-gift-code" class="form-control form-control-sm fw-semibold" style="letter-spacing: .04em;" maxlength="20" placeholder="GC-XXXX-XXXX" autocomplete="off">
+                                            <div class="input-group input-group-sm" style="max-width: 140px;">
+                                                <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                                                <input type="number" id="pos-gift-amount" class="form-control text-end no-uppercase" min="0" step="0.01" placeholder="Todo" title="Cuánto usar (vacío: lo más posible)">
+                                            </div>
+                                        </div>
+                                        <div class="form-text">Usa lo más posible del saldo, o escribe cuánto. No cubre la propina.</div>
+                                    </div>
+                                </div>
+
+                                {{-- Propina --}}
+                                <div class="pos-block">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <label class="pos-block-title mb-0" for="pos-tip"><i class="bi bi-heart"></i> Propina</label>
+                                        <div class="input-group input-group-sm" style="width: 140px;">
+                                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                                            <input type="number" id="pos-tip" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
+                                        </div>
+                                    </div>
+                                    <div class="pos-quick" id="pos-tip-quick"></div>
+                                    <div class="form-text">Va íntegra al profesional principal; no es venta del salón.</div>
+                                </div>
+                            </div>
+
+                            {{-- Cómo paga --}}
+                            <div class="pos-pay-main">
+                                <div class="pos-block">
+                                    <div class="pos-block-title"><i class="bi bi-wallet2"></i> Forma de pago</div>
+                                    <div class="pos-pay" id="pos-pay"></div>
+                                    {{-- Pago dividido (Preferencias): enlace para repartir el cobro en varias formas. --}}
+                                    <div class="pos-split-toggle" id="pos-split-toggle"></div>
+                                    {{-- Multimoneda: líneas de pago, lo que falta, el vuelto y el tipo de cambio de hoy. --}}
+                                    <div class="pos-multi d-none" id="pos-multi"></div>
+                                    <div class="pos-cash d-none" id="pos-cash">
+                                        <label for="pos-received" class="small text-muted mb-1">Recibido</label>
+                                        <div class="input-group">
+                                            <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                                            <input type="number" id="pos-received" class="form-control form-control-lg text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}">
+                                        </div>
+                                        <div class="pos-quick" id="pos-quick"></div>
+                                        <div class="pos-change" id="pos-change"></div>
+                                    </div>
+                                    @if($sellsOnCredit)
+                                        <div class="form-check form-switch mt-3">
+                                            <input class="form-check-input" type="checkbox" id="pos-on-credit">
+                                            <label class="form-check-label small fw-semibold" for="pos-on-credit"><i class="bi bi-journal-text"></i> Venta a crédito</label>
+                                        </div>
+                                        <div class="pos-credit-sale d-none" id="pos-credit-sale">
+                                            <div class="d-flex gap-2 align-items-center flex-wrap">
+                                                <label for="pos-down" class="small text-muted text-nowrap mb-0">Anticipo</label>
+                                                <div class="input-group input-group-sm" style="max-width: 150px;">
+                                                    <span class="input-group-text">{{ $setting->currency_symbol }}</span>
+                                                    <input type="number" id="pos-down" class="form-control text-end no-uppercase" min="0" step="{{ $setting->stepAttr() }}" value="0">
+                                                </div>
+                                                <label for="pos-due" class="small text-muted text-nowrap mb-0">Vence en</label>
+                                                <div class="input-group input-group-sm" style="max-width: 120px;">
+                                                    <input type="number" id="pos-due" class="form-control text-end no-uppercase" min="1" max="365" value="{{ (int) $setting->receivable_default_days }}">
+                                                    <span class="input-group-text">días</span>
+                                                </div>
+                                            </div>
+                                            <div class="small mt-1" id="pos-credit-info"></div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Caja, sucursal y notas --}}
+                                <div class="pos-block">
+                                    <div id="pos-cash-session"></div>
+                                    {{-- Con una sola sucursal no hay nada que elegir: el servidor la asigna. --}}
+                                    {{-- Con una caja elegida la sucursal es la de la caja: solo se pregunta sin caja. --}}
+                                    @if($branches->count() > 1)
+                                        <div id="pos-branch-box">
+                                            <label class="form-label small mt-2 mb-1" for="pos-branch">Sucursal</label>
+                                            <select id="pos-branch" class="form-select form-select-sm">
+                                                @foreach($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $defaultBranch)>{{ $b->name }}</option>@endforeach
+                                            </select>
+                                        </div>
+                                    @endif
+                                    <label class="form-label small mt-2 mb-1" for="pos-notes">Notas</label>
+                                    <textarea id="pos-notes" rows="2" class="form-control form-control-sm"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer pos-pay-foot">
+                        <ul class="pos-errors d-none" id="pos-errors"></ul>
+                        <div class="d-flex gap-2 w-100">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"><i class="bi bi-arrow-left"></i> Volver</button>
+                            <button type="submit" class="btn btn-success btn-lg flex-grow-1" id="pos-submit" disabled>
+                                <i class="bi bi-check2-circle"></i> <span id="pos-submit-label">Confirmar cobro</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         {{-- Barra fija en móvil --}}
         <div class="pos-mobile-bar d-lg-none">
             <div>
-                <div class="small text-muted">Total</div>
+                <div class="small text-muted">Total · <a href="#pos-ticket">ver venta</a></div>
                 <div class="fw-bold fs-5" id="pos-mobile-total">{{ $setting->currency_symbol }} 0.00</div>
             </div>
-            <a href="#pos-ticket" class="btn btn-success"><i class="bi bi-receipt"></i> Ver ticket</a>
+            <button type="button" class="btn btn-success" id="pos-mobile-pay" disabled><i class="bi bi-wallet2"></i> Cobrar</button>
         </div>
     </form>
 </div>
@@ -532,6 +595,8 @@
 
     /* Pago en varias monedas */
     .pos-multi { margin-top: .6rem; }
+    .pos-split-toggle:not(:empty) { margin-top: .45rem; }
+    .pos-split-toggle .pos-link { font-size: .78rem; color: #A85585; }
     .pos-pline { display: grid; grid-template-columns: 1.1fr 1fr auto; gap: .35rem; align-items: center; margin-bottom: .35rem; }
     .pos-pline .eq { grid-column: 1 / -1; font-size: .72rem; color: #6b7280; margin-top: -.2rem; padding-left: .2rem; }
     .pos-pline .btn-x { border: 0; background: transparent; color: #9ca3af; padding: 0 .25rem; }
@@ -543,7 +608,41 @@
     .pos-rate { border: 1px dashed #f59e0b; background: #fffbeb; border-radius: 8px; padding: .5rem .6rem; margin-top: .45rem; font-size: .8rem; }
     .pos-equiv { font-size: .78rem; color: #6b7280; text-align: right; margin-top: .15rem; }
 
-    .pos-checkout { padding: .75rem 1rem 1rem; position: sticky; bottom: 0; background: #fff; border-top: 1px solid #f1f2f4; }
+    /* Pie del carrito: total grande y botón de cobro, siempre a la vista */
+    .pos-cart-foot { padding: .85rem 1rem 1rem; position: sticky; bottom: 0; background: #fff; border-top: 1px solid #f1f2f4; box-shadow: 0 -6px 14px rgba(0, 0, 0, .04); }
+    .pos-cart-sum { display: flex; justify-content: space-between; align-items: baseline; }
+    .pos-cart-sum span { font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
+    .pos-cart-sum strong { font-size: 1.6rem; font-weight: 800; color: #111827; line-height: 1.1; }
+    .pos-cart-sub { font-size: .78rem; color: #6b7280; text-align: right; min-height: 1.1rem; margin-bottom: .45rem; }
+    .pos-cart-sub .benefit { color: #9d174d; }
+    #pos-open-pay { font-weight: 700; border-radius: 10px; }
+    #pos-open-pay kbd { font-size: .65rem; background: rgba(255, 255, 255, .22); color: #fff; margin-left: .35rem; }
+
+    /* Ventana de cobro */
+    .pos-pay-modal .modal-content { border: 0; border-radius: 14px; overflow: hidden; }
+    .pos-pay-modal .modal-header { border-bottom: 1px solid #f1f2f4; }
+    .pos-pay-modal .modal-title { font-weight: 700; }
+    .pos-pay-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+    .pos-pay-summary { background: #faf7f9; border-right: 1px solid #f1e8ee; }
+    .pos-pay-summary .pos-block, .pos-pay-main .pos-block { border-bottom-color: #f1e8ee; }
+    .pos-due { margin: 1rem 1rem .25rem; padding: .85rem 1rem; border-radius: 12px; color: #fff; background: linear-gradient(135deg, #A85585, #7d3b63); box-shadow: 0 6px 16px rgba(168, 85, 133, .25); }
+    .pos-due-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; opacity: .85; }
+    .pos-due-amount { font-size: 1.9rem; font-weight: 800; line-height: 1.15; }
+    /* Formas de pago compactas: ícono al lado del nombre, en una o dos filas */
+    .pos-pay-modal .pos-pay { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .pos-pay-modal .pos-pay button { flex-direction: row; gap: .35rem; padding: .35rem .7rem; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; transition: border-color .12s ease, background .12s ease; }
+    .pos-pay-modal .pos-pay button i { font-size: 1rem; }
+    .pos-pay-modal .pos-pay button:hover:not(.active) { border-color: #c7cbd1; background: #f9fafb; }
+    .pos-pay-modal .pos-cash { margin-top: .85rem; }
+    .pos-pay-modal .pos-quick button { padding: .3rem .65rem; font-size: .8rem; }
+    .pos-pay-modal .pos-quick button.active { border-color: #A85585; background: #fbf0f6; color: #7d3b63; }
+    .pos-pay-modal .pos-change:not(:empty) { margin-top: .6rem; padding: .55rem .75rem; border-radius: 10px; font-size: 1.05rem; background: #f3f4f6; }
+    .pos-pay-modal .pos-change:has(.text-success) { background: #ecfdf3; }
+    .pos-pay-modal .pos-change:has(.text-danger) { background: #fff7ed; }
+    .pos-pay-modal .pos-change .text-danger { color: #b45309 !important; }
+    .pos-pay-foot { flex-direction: column; align-items: stretch; gap: .5rem; border-top: 1px solid #f1f2f4; }
+    .pos-pay-foot .pos-errors { margin: 0; }
+    .pos-pay-foot #pos-submit { border-radius: 10px; }
     .pos-errors { list-style: none; padding: .45rem .6rem; margin: 0 0 .5rem; background: #fef2f2; border-radius: 6px; color: #b91c1c; font-size: .78rem; }
     .pos-errors li + li { margin-top: .2rem; }
     #pos-submit { font-weight: 700; }
@@ -558,7 +657,9 @@
     @media (max-width: 991.98px) {
         .pos-grid { grid-template-columns: 1fr; }
         .pos-ticket { position: static; max-height: none; }
-        .pos-checkout { position: static; }
+        .pos-cart-foot { position: static; box-shadow: none; }
+        .pos-pay-grid { grid-template-columns: 1fr; }
+        .pos-pay-summary { border-right: 0; }
         .pos-mobile-bar {
             display: flex; justify-content: space-between; align-items: center;
             position: sticky; bottom: 0; margin: 1rem -16px -20px; padding: .6rem 16px;

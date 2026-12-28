@@ -1,0 +1,2 @@
+Fuentes DejaVu (licencia libre Bitstream Vera / DejaVu, https://dejavu-fonts.github.io/License.html).
+Las usa App\Services\GiftCardImage para dibujar la tarjeta de la gift card con GD.

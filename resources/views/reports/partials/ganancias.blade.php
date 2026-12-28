@@ -35,6 +35,9 @@
             <div class="col-6"><div class="small text-muted">Ingresos</div><div class="fs-5 fw-bold">{{ $money($s['revenue']) }}</div></div>
             <div class="col-6"><div class="small text-muted">Costo</div><div class="fs-5 fw-bold">{{ $money($s['cost']) }}</div></div>
         </div>
+        @if(!empty($s['courtesy']))
+            <div class="small text-muted mt-2"><i class="bi bi-gift"></i> Los ingresos ya descuentan {{ $money($s['courtesy']) }} pagados con gift cards de cortesía (regaladas por el salón).</div>
+        @endif
     </div>
 </div>
 

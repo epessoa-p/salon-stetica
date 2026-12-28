@@ -60,6 +60,7 @@
                 ['label' => 'Ventas',         'icon' => 'bi-receipt',            'built' => true, 'route' => 'sales.index', 'pattern' => 'sales.index'],
                 ['label' => 'Cotizaciones',   'icon' => 'bi-file-earmark-text',  'built' => true, 'route' => 'quotes.index',  'pattern' => 'quotes.*'],
                 ['label' => 'Devoluciones',   'icon' => 'bi-arrow-return-left',  'built' => true, 'route' => 'returns.index', 'pattern' => 'returns.*'],
+                ['label' => 'Gift cards',     'icon' => 'bi-gift',               'built' => true, 'route' => 'gift-cards.index', 'pattern' => 'gift-cards.*'],
                 // Solo para salones que cobran en varias monedas.
                 ['label' => 'Tipos de cambio', 'icon' => 'bi-currency-exchange', 'built' => true, 'route' => 'exchange-rates.index', 'pattern' => 'exchange-rates.*',
                  'visible' => $co && \App\Models\CompanySetting::current($co->id)->isMultiCurrency() && ($u->is_super_admin || $u->hasPermissionInCompany('exchange_rates.edit', $co))],
