@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#A85585">
+    <title>Sin conexión - Glamora</title>
+    <link rel="icon" type="image/png" href="/images/brand/favicon.png">
+    <style>
+        html, body { height: 100%; margin: 0; }
+        body {
+            display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #faf0f6; color: #374151;
+        }
+        .box { max-width: 360px; text-align: center; background: #fff; border-radius: 16px; padding: 32px 24px;
+               box-shadow: 0 8px 30px rgba(168, 85, 133, .15); }
+        img { width: 180px; max-width: 100%; height: auto; margin-bottom: 16px; }
+        h1 { font-size: 20px; margin: 0 0 8px; color: #A85585; }
+        p { font-size: 15px; line-height: 1.5; margin: 0 0 20px; }
+        button { background: #A85585; color: #fff; border: 0; border-radius: 8px; padding: 10px 22px; font-size: 15px; cursor: pointer; }
+        button:hover { background: #8e4570; }
+    </style>
+</head>
+<body>
+    <div class="box">
+        <img src="/images/brand/glamora-full-sm.png" alt="Glamora">
+        <h1>Sin conexión</h1>
+        <p>Glamora necesita internet para funcionar. Revisa tu conexión y vuelve a intentarlo.</p>
+        <button type="button" onclick="location.reload()">Reintentar</button>
+    </div>
+</body>
+</html>

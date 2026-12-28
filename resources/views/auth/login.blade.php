@@ -50,6 +50,11 @@
             </button>
         </form>
 
+        {{-- Visible solo donde se puede instalar (public/js/pwa.js). --}}
+        <a href="#" class="pwa-install-link d-none" data-pwa-install>
+            <i class="bi bi-phone"></i> Instalar Glamora en este dispositivo
+        </a>
+
         <div class="auth-signature">
             <span class="auth-signature-label">Desarrollado por</span>
             <span class="auth-signature-brand">

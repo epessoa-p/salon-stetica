@@ -313,6 +313,10 @@
                             @if($canMyCompany)
                                 <li><a class="dropdown-item" href="{{ route('my-company.edit') }}"><i class="bi bi-building me-2"></i>Mi empresa</a></li>
                             @endif
+                            {{-- Visible solo donde se puede instalar (public/js/pwa.js). --}}
+                            <li class="d-none" data-pwa-install>
+                                <a class="dropdown-item" href="#"><i class="bi bi-phone me-2"></i>Instalar app</a>
+                            </li>
                             <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form action="{{ route('logout') }}" method="POST" class="m-0">

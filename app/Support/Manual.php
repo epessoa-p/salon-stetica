@@ -194,6 +194,23 @@ class Manual
                 'tips' => ['Si un aviso no te sirve, pide a quien administra el salón que apague su grupo en Preferencias.'],
             ],
             [
+                'id' => 'inicio-instalar-app', 'module' => 'inicio', 'title' => 'Instalar Glamora en el celular',
+                'summary' => 'Agrega Glamora a la pantalla de inicio y ábrela como una app, sin la barra del navegador.',
+                'keywords' => 'instalar app celular teléfono móvil android iphone ipad tablet pantalla de inicio acceso directo pwa descargar',
+                'web' => ['where' => 'Mi perfil › Instalar app (o en la pantalla de ingreso)', 'steps' => [
+                    'Android (Chrome, Edge o Samsung Internet): abre Glamora, toca el ícono de tu perfil arriba a la derecha y elige «Instalar app». Confirma con «Instalar».',
+                    'También puedes hacerlo desde la pantalla de ingreso, con «Instalar Glamora en este dispositivo».',
+                    'iPhone o iPad: abre Glamora en Safari, toca «Instalar app» y sigue los pasos: botón Compartir ⬆ › «Agregar a pantalla de inicio» › Agregar.',
+                    'Glamora queda en la pantalla de inicio con su ícono. Ábrela desde ahí: se ve a pantalla completa, como una app.',
+                    'En la computadora, Chrome y Edge también permiten instalarla, desde el mismo menú.',
+                ]],
+                'tips' => [
+                    'Si no ves «Instalar app», es porque ya está instalada o porque tu navegador no lo permite: en Android usa Chrome; en iPhone, Safari.',
+                    'Necesita internet: es la misma Glamora de la web, con tus mismos datos y tu misma cuenta.',
+                    'Para quitarla, mantén presionado el ícono y elige Eliminar o Desinstalar.',
+                ],
+            ],
+            [
                 'id' => 'inicio-asistencia', 'module' => 'inicio', 'title' => 'Marcar mi entrada y salida',
                 'summary' => 'Registra tu llegada y tu salida del trabajo.',
                 'keywords' => 'asistencia marcar entrada salida tardanza horario',

@@ -7,6 +7,7 @@
     {{-- Menú lateral plegado (barra de íconos): se aplica antes de pintar para que no parpadee. --}}
     <script>try { if (localStorage.getItem('navCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed'); } catch (e) {}</script>
     <link rel="icon" type="image/png" href="{{ asset('images/brand/favicon.png') }}">
+    @include('layouts.partials.pwa')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap5.min.css">

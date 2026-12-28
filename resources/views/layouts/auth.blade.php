@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Iniciar sesión - Glamora')</title>
     <link rel="icon" type="image/png" href="{{ asset('images/brand/favicon.png') }}">
+    @include('layouts.partials.pwa')
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     <style>
@@ -167,6 +168,25 @@
         }
 
         .forgot-password a:hover {
+            text-decoration: underline;
+        }
+
+        /* «Instalar Glamora en este dispositivo» (PWA) */
+        .pwa-install-link {
+            display: block;
+            margin-top: 12px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--brand-dark);
+            text-decoration: none;
+        }
+
+        .pwa-install-link.d-none {
+            display: none;
+        }
+
+        .pwa-install-link:hover {
             text-decoration: underline;
         }
 
